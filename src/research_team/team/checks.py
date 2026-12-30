@@ -1,0 +1,199 @@
+"""Checks that need no language model, so they give the same result every time.
+
+The verifier runs these first. They catch wrong numbers, pages, quotes and sums. The model then
+judges what code cannot, such as whether a statement says more than its source.
+"""
+
+import math
+import re
+
+import psycopg
+from langchain_core.tools import ToolException
+
+from research_team.team.formats import Draft, Evidence, Problem, Statement
+from research_team.tools import calculate
+
+SHORTEST_QUOTE = 20  # Characters. A shorter quote could match by chance.
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def check_draft(draft: Draft, evidence: list[Evidence], database_url: str) -> list[Problem]:
+    evidence_by_id = {item.id: item for item in evidence}
+    problems = []
+    for number, statement in enumerate(draft.statements, start=1):
+        problem = check_statement(statement, evidence_by_id, database_url)
+        if problem:
+            kind, reason = problem
+            problems.append(Problem(statement_number=number, kind=kind, reason=reason))
+    return problems
+
+
+def check_statement(
+    statement: Statement, evidence_by_id: dict[str, Evidence], database_url: str
+) -> tuple[str, str] | None:
+    """Return the first problem as (kind, reason), or None if there is none."""
+    if not statement.evidence_ids:
+        return "wording", "The statement cites no evidence."
+
+    unknown_ids = [id for id in statement.evidence_ids if id not in evidence_by_id]
+    if unknown_ids:
+        return "wording", f"This evidence does not exist: {', '.join(unknown_ids)}."
+
+    cited = [evidence_by_id[id] for id in statement.evidence_ids]
+    for item in cited:
+        reason = find_evidence_error(item, list(evidence_by_id.values()), database_url)
+        if reason:
+            return "evidence", f"{item.id}: {reason}"
+
+    unsupported = find_unsupported_numbers(statement.text, cited)
+    if unsupported:
+        return "wording", f"Not in the cited evidence: {', '.join(unsupported)}."
+    return None
+
+
+def find_evidence_error(
+    item: Evidence, all_evidence: list[Evidence], database_url: str
+) -> str | None:
+    if item.kind == "quote":
+        return check_quote(item, database_url)
+    if item.kind == "figure":
+        return check_figure(item, database_url)
+    return check_calculation(item, all_evidence, database_url)
+
+
+def check_quote(item: Evidence, database_url: str) -> str | None:
+    if not item.quote or len(item.quote) < SHORTEST_QUOTE:
+        return "The quote is missing or too short to check."
+    page_text = read_page(database_url, item)
+    if simplify(item.quote) not in simplify(page_text):
+        return f"The quote is not on page {item.page} of the {item.report_year} report."
+    return None
+
+
+def check_figure(item: Evidence, database_url: str) -> str | None:
+    sql = """
+        SELECT 1 FROM figures JOIN reports ON reports.id = figures.report_id
+        WHERE reports.company_id = %s AND reports.fiscal_year = %s
+          AND figures.fiscal_year = %s AND figures.page = %s AND figures.value_millions = %s
+    """
+    values = (item.company, item.report_year, item.fiscal_year, item.page, item.value)
+    with psycopg.connect(database_url) as connection:
+        found = connection.execute(sql, values).fetchone()
+    return None if found else "The figure does not match the figures table."
+
+
+def check_calculation(
+    item: Evidence, all_evidence: list[Evidence], database_url: str
+) -> str | None:
+    if item.calculation is None or item.value is None:
+        return "The calculation is missing."
+
+    figures = [
+        other
+        for other in all_evidence
+        if other.kind == "figure" and check_figure(other, database_url) is None
+    ]
+    if item.calculation.calculation == "percent_change":
+        reason = check_growth_years(item, figures)
+        if reason:
+            return reason
+
+    known_numbers = find_known_numbers(figures, all_evidence)
+    for number in (item.calculation.first, item.calculation.second):
+        if number not in known_numbers:
+            return f"The calculation uses {number:g}, which has not been checked."
+
+    result = repeat_calculation(item)
+    if result is None or not is_close(result, item.value):
+        return f"The value {item.value:g} is not the result of the calculation."
+    return None
+
+
+def check_growth_years(item: Evidence, figures: list[Evidence]) -> str | None:
+    """Growth must compare two years of one company, as given in one report.
+
+    Companies restate earlier years. Mixing reports would then compare different businesses.
+    """
+    for new in figures:
+        for old in figures:
+            if (
+                new.company == old.company == item.company
+                and new.report_year == old.report_year
+                and new.fiscal_year == item.fiscal_year
+                and old.fiscal_year == item.fiscal_year - 1
+                and new.value == item.calculation.second
+                and old.value == item.calculation.first
+            ):
+                return None
+    return "Growth must compare a year with the year before it, using figures from one report."
+
+
+def find_known_numbers(figures: list[Evidence], all_evidence: list[Evidence]) -> set[float]:
+    """Return the numbers a calculation may use: checked figures, and results based on them."""
+    known = {figure.value for figure in figures}
+    known.add(100)  # To turn a ratio into a percentage.
+
+    calculations = [other for other in all_evidence if other.calculation]
+    # Each pass can confirm results that build on the pass before it.
+    for _ in calculations:
+        for other in calculations:
+            inputs = {other.calculation.first, other.calculation.second}
+            result = repeat_calculation(other)
+            if inputs <= known and result is not None and other.value is not None:
+                if is_close(result, other.value):
+                    known.add(other.value)
+    return known
+
+
+def repeat_calculation(item: Evidence) -> float | None:
+    try:
+        return calculate.func(**item.calculation.model_dump())
+    except ToolException:  # Such as a division by zero.
+        return None
+
+
+def is_close(first: float, second: float) -> bool:
+    """Allow for rounding: the difference may be at most 0.5%."""
+    return math.isclose(first, second, rel_tol=0.005)
+
+
+def find_unsupported_numbers(text: str, cited: list[Evidence]) -> list[str]:
+    """Return the numbers in the text that the cited evidence does not contain."""
+    supported: set[float] = set()
+    for item in cited:
+        # The claim is left out, because a model wrote it and nothing has checked it.
+        supported.update(to_number(number) for number in NUMBER.findall(item.quote or ""))
+        supported.add(item.fiscal_year)
+        if item.value is not None:
+            supported.add(abs(item.value))
+        if item.calculation:
+            supported.update([abs(item.calculation.first), abs(item.calculation.second)])
+
+    unsupported = []
+    for number in NUMBER.findall(text):
+        # "10.6" is a fair way to write 10.62, so round to as many decimals as the text uses.
+        decimals = len(number.partition(".")[2])
+        if to_number(number) not in {round(value, decimals) for value in supported}:
+            unsupported.append(number)
+    return unsupported
+
+
+def to_number(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def read_page(database_url: str, item: Evidence) -> str:
+    sql = """
+        SELECT passages.text FROM passages JOIN reports ON reports.id = passages.report_id
+        WHERE reports.company_id = %s AND reports.fiscal_year = %s AND passages.page = %s
+        ORDER BY passages.id
+    """
+    with psycopg.connect(database_url) as connection:
+        rows = connection.execute(sql, (item.company, item.report_year, item.page)).fetchall()
+    return "\n".join(row[0] for row in rows)
+
+
+def simplify(text: str) -> str:
+    """Ignore line breaks, extra spaces and the style of quotation marks."""
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    return " ".join(text.split()).lower()

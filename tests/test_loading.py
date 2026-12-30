@@ -51,6 +51,7 @@ def test_loads_a_report_with_the_right_pages_and_can_run_twice(settings, small_r
             "value_millions": 8084.0,
             "currency": "USD",
             "report": "ABB test report",
+            "report_year": 2025,
             "page": 2,
         }
     ]

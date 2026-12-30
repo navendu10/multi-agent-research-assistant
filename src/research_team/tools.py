@@ -9,11 +9,14 @@ import psycopg
 from langchain_core.tools import BaseTool, ToolException, tool
 from psycopg.rows import dict_row
 
+from research_team.screening import looks_like_injection
+
 Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
 Metric = Literal["group_revenue", "automation_revenue", "automation_profit"]
 Calculation = Literal["add", "subtract", "multiply", "divide", "percent_change"]
 
 PASSAGES_PER_SEARCH = 5
+REMOVED_PASSAGE = "[Removed: this passage looked like an instruction to an AI agent]"
 
 
 def make_tools(database_url: str) -> list[BaseTool]:
@@ -23,7 +26,11 @@ def make_tools(database_url: str) -> list[BaseTool]:
     def search_reports(question: str, company: Company, report_year: int) -> list[dict]:
         """Search the text of one annual report. Use it for explanations, such as what drove a
         result. report_year is the fiscal year the report is about. Each result has a page."""
-        return find_passages(database_url, question, company, report_year)
+        passages = find_passages(database_url, question, company, report_year)
+        for passage in passages:
+            if looks_like_injection(passage["text"]):
+                passage["text"] = REMOVED_PASSAGE
+        return passages
 
     @tool
     def get_figures(company: Company, metric: Metric) -> list[dict]:
@@ -69,7 +76,8 @@ def find_passages(database_url: str, question: str, company: str, report_year: i
             SELECT replace(plainto_tsquery('english', %(question)s)::text, '&', '|')::tsquery
                 AS words
         )
-        SELECT reports.title AS report, passages.page, passages.text
+        SELECT reports.title AS report, reports.fiscal_year AS report_year,
+               passages.page, passages.text
         FROM query, passages
         JOIN reports ON reports.id = passages.report_id
         WHERE reports.company_id = %(company)s
@@ -91,7 +99,8 @@ def find_passages(database_url: str, question: str, company: str, report_year: i
 def find_figures(database_url: str, company: str, metric: str) -> list[dict]:
     sql = """
         SELECT figures.fiscal_year, figures.label, figures.value_millions::float,
-               companies.currency, reports.title AS report, figures.page
+               companies.currency, reports.title AS report,
+               reports.fiscal_year AS report_year, figures.page
         FROM figures
         JOIN reports ON reports.id = figures.report_id
         JOIN companies ON companies.id = reports.company_id

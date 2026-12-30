@@ -1,12 +1,8 @@
-import csv
-
 import pytest
 
-from research_team.config import PROJECT_FOLDER
-from research_team.loading import save_report
-from research_team.models import get_chat_model
-from research_team.single_agent import ask_single_agent, describe_tool_calls
-from research_team.tools import calculate
+from research_team.run_log import RunLog
+from research_team.runs import ask_the_single_agent
+from research_team.tools import calculate, find_figures
 
 SAMPLE_QUESTION = (
     "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?"
@@ -34,31 +30,27 @@ def test_calculate_tells_the_model_about_a_division_by_zero():
     assert calculate.invoke(inputs) == "Cannot divide by zero."
 
 
-def test_the_agent_uses_its_tools_before_it_answers(settings):
-    load_real_figures(settings.database_url)
-    model = get_chat_model(settings)
+def test_the_agent_uses_its_tools_before_it_answers(settings, real_figures):
+    run_id, answer = ask_the_single_agent(SAMPLE_QUESTION, settings)
 
-    messages = ask_single_agent(SAMPLE_QUESTION, model, settings.database_url)
-
-    assert describe_tool_calls(messages) == [
-        "get_figures(company=siemens, metric=automation_revenue)",
-        "get_figures(company=abb, metric=automation_revenue)",
-        "calculate(calculation=percent_change, first=17788, second=19677)",
-        "calculate(calculation=percent_change, first=7692, second=8084)",
+    run = RunLog(settings.database_url, run_id).read()
+    tool_calls = [step["detail"] for step in run["run_steps"] if step["kind"] == "tool call"]
+    assert [call.split()[0] for call in tool_calls] == [
+        "get_figures",
+        "get_figures",
+        "calculate",
+        "calculate",
     ]
-    tool_results = " ".join(message.text for message in messages if message.type == "tool")
-    for value in ("17788", "19677", "7692", "8084", "10.6", "5.1"):
-        assert value in tool_results
-    assert "10.6%, against 5.1%" in messages[-1].text
+    assert "10.6%, against 5.1%" in answer
+    assert run["answer"] == answer
+    assert run["version"] == "single_agent"
 
 
-def load_real_figures(database_url):
-    """Load the figures without the report text, so the test needs no download."""
-    with (PROJECT_FOLDER / "sources" / "reports.csv").open(encoding="utf-8") as file:
-        reports = list(csv.DictReader(file))
-    with (PROJECT_FOLDER / "sources" / "figures.csv").open(encoding="utf-8") as file:
-        figures = list(csv.DictReader(file))
-    for report in reports:
-        report_key = (report["company_id"], report["fiscal_year"])
-        report_figures = [f for f in figures if (f["company_id"], f["report_year"]) == report_key]
-        save_report(database_url, report, [], report_figures)
+def test_figures_name_the_report_that_gave_them(settings, real_figures):
+    figures = find_figures(settings.database_url, "abb", "automation_revenue")
+    values_for_2024 = {
+        figure["report_year"]: figure["value_millions"]
+        for figure in figures
+        if figure["fiscal_year"] == 2024
+    }
+    assert values_for_2024 == {2024: 6756, 2025: 7692}

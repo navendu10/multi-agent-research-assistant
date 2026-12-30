@@ -1,50 +1,400 @@
 {
-  "Reply with the single word: ready": [
-    {
-      "text": "ready"
-    }
-  ],
-  "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?": [
-    {
-      "tool_calls": [
-        {
-          "name": "get_figures",
-          "args": {
-            "company": "siemens",
-            "metric": "automation_revenue"
+  "single_agent": {
+    "Reply with the single word: ready": [
+      {
+        "text": "ready"
+      }
+    ],
+    "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?": [
+      {
+        "tool_calls": [
+          {
+            "name": "get_figures",
+            "args": {
+              "company": "siemens",
+              "metric": "automation_revenue"
+            }
+          },
+          {
+            "name": "get_figures",
+            "args": {
+              "company": "abb",
+              "metric": "automation_revenue"
+            }
           }
-        },
-        {
-          "name": "get_figures",
-          "args": {
-            "company": "abb",
-            "metric": "automation_revenue"
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "calculate",
+            "args": {
+              "calculation": "percent_change",
+              "first": 17788,
+              "second": 19677
+            }
+          },
+          {
+            "name": "calculate",
+            "args": {
+              "calculation": "percent_change",
+              "first": 7692,
+              "second": 8084
+            }
           }
-        }
-      ]
-    },
-    {
-      "tool_calls": [
-        {
-          "name": "calculate",
-          "args": {
-            "calculation": "percent_change",
-            "first": 17788,
-            "second": 19677
+        ]
+      },
+      {
+        "text": "Siemens grew faster: 10.6%, against 5.1% at ABB.\n\n- Siemens: Digital Industries revenue rose from €17,788 million to €19,677 million in the year to September 2026 (Siemens Report 2026, page 9). This includes its software business.\n- ABB: Automation revenue rose from $7,692 million to $8,084 million in the year to December 2025 (ABB Financial Report 2025, page 40).\n\nThe two years end nine months apart, and the currencies differ, so compare the growth rates and not the amounts."
+      }
+    ]
+  },
+  "supervisor": {
+    "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year, and what drove it?": [
+      {
+        "tool_calls": [
+          {
+            "name": "Plan",
+            "args": {
+              "tasks": [
+                {
+                  "agent": "data_analyst",
+                  "instruction": "Find Siemens Digital Industries revenue for fiscal 2026 and 2025, and calculate the growth.",
+                  "expected_output": "Both figures from one report, with pages, and the growth in percent"
+                },
+                {
+                  "agent": "data_analyst",
+                  "instruction": "Find ABB Automation revenue for fiscal 2025 and 2024, and calculate the growth.",
+                  "expected_output": "Both figures from one report, with pages, and the growth in percent"
+                },
+                {
+                  "agent": "document_researcher",
+                  "instruction": "Find what drove automation revenue growth at Siemens in fiscal 2026.",
+                  "expected_output": "Exact quotes from the 2026 report, with pages"
+                },
+                {
+                  "agent": "document_researcher",
+                  "instruction": "Find what drove Automation revenue growth at ABB in fiscal 2025.",
+                  "expected_output": "Exact quotes from the 2025 report, with pages"
+                }
+              ]
+            }
           }
-        },
-        {
-          "name": "calculate",
-          "args": {
-            "calculation": "percent_change",
-            "first": 7692,
-            "second": 8084
+        ]
+      }
+    ]
+  },
+  "data_analyst": {
+    "Find Siemens Digital Industries revenue for fiscal 2026 and 2025, and calculate the growth.": [
+      {
+        "tool_calls": [
+          {
+            "name": "get_figures",
+            "args": {
+              "company": "siemens",
+              "metric": "automation_revenue"
+            }
           }
-        }
-      ]
-    },
-    {
-      "text": "Siemens grew faster: 10.6%, against 5.1% at ABB.\n\n- Siemens: Digital Industries revenue rose from €17,788 million to €19,677 million in the year to September 2026 (Siemens Report 2026, page 9). This includes its software business.\n- ABB: Automation revenue rose from $7,692 million to $8,084 million in the year to December 2025 (ABB Financial Report 2025, page 40).\n\nThe two years end nine months apart, and the currencies differ, so compare the growth rates and not the amounts."
-    }
-  ]
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "calculate",
+            "args": {
+              "calculation": "percent_change",
+              "first": 17788,
+              "second": 19677
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "Findings",
+            "args": {
+              "findings": [
+                {
+                  "kind": "figure",
+                  "claim": "Digital Industries revenue, including its software business, was EUR 19,677 million in fiscal 2026.",
+                  "company": "siemens",
+                  "fiscal_year": 2026,
+                  "report_year": 2026,
+                  "page": 9,
+                  "value": 19677,
+                  "unit": "EUR million"
+                },
+                {
+                  "kind": "figure",
+                  "claim": "Digital Industries revenue, including its software business, was EUR 17,788 million in fiscal 2025.",
+                  "company": "siemens",
+                  "fiscal_year": 2025,
+                  "report_year": 2026,
+                  "page": 9,
+                  "value": 17788,
+                  "unit": "EUR million"
+                },
+                {
+                  "kind": "calculation",
+                  "claim": "Digital Industries revenue, including its software business, grew 10.6% in fiscal 2026.",
+                  "company": "siemens",
+                  "fiscal_year": 2026,
+                  "value": 10.6,
+                  "unit": "percent",
+                  "calculation": {
+                    "calculation": "percent_change",
+                    "first": 17788,
+                    "second": 19677
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "Find ABB Automation revenue for fiscal 2025 and 2024, and calculate the growth.": [
+      {
+        "tool_calls": [
+          {
+            "name": "get_figures",
+            "args": {
+              "company": "abb",
+              "metric": "automation_revenue"
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "calculate",
+            "args": {
+              "calculation": "percent_change",
+              "first": 7692,
+              "second": 8084
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "Findings",
+            "args": {
+              "findings": [
+                {
+                  "kind": "figure",
+                  "claim": "Automation revenue was USD 8,084 million in fiscal 2025.",
+                  "company": "abb",
+                  "fiscal_year": 2025,
+                  "report_year": 2025,
+                  "page": 40,
+                  "value": 8084,
+                  "unit": "USD million"
+                },
+                {
+                  "kind": "figure",
+                  "claim": "Automation revenue was USD 7,692 million in fiscal 2024.",
+                  "company": "abb",
+                  "fiscal_year": 2024,
+                  "report_year": 2025,
+                  "page": 40,
+                  "value": 7692,
+                  "unit": "USD million"
+                },
+                {
+                  "kind": "calculation",
+                  "claim": "Automation revenue grew 5.1% in fiscal 2025.",
+                  "company": "abb",
+                  "fiscal_year": 2025,
+                  "value": 5.1,
+                  "unit": "percent",
+                  "calculation": {
+                    "calculation": "percent_change",
+                    "first": 7692,
+                    "second": 8084
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "document_researcher": {
+    "Find what drove automation revenue growth at Siemens in fiscal 2026.": [
+      {
+        "tool_calls": [
+          {
+            "name": "read_skill",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "search_reports",
+            "args": {
+              "question": "growth in the automation business recovery in demand discrete automation",
+              "company": "siemens",
+              "report_year": 2026
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "Findings",
+            "args": {
+              "findings": [
+                {
+                  "kind": "quote",
+                  "claim": "Automation growth came from a continued recovery in demand.",
+                  "company": "siemens",
+                  "fiscal_year": 2026,
+                  "report_year": 2026,
+                  "page": 9,
+                  "quote": "Growth in the automation business reflected a continued recovery in demand, particularly in the higher-margin discrete automation businesses"
+                },
+                {
+                  "kind": "quote",
+                  "claim": "Electronic design software was a main driver of software growth.",
+                  "company": "siemens",
+                  "fiscal_year": 2026,
+                  "report_year": 2026,
+                  "page": 9,
+                  "quote": "The EDA business was a main driver of revenue growth in the software business"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "Find what drove Automation revenue growth at ABB in fiscal 2025.": [
+      {
+        "tool_calls": [
+          {
+            "name": "read_skill",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "search_reports",
+            "args": {
+              "question": "Automation revenues increased divisions Machine Automation order backlog service",
+              "company": "abb",
+              "report_year": 2025
+            }
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "Findings",
+            "args": {
+              "findings": [
+                {
+                  "kind": "quote",
+                  "claim": "Growth came from the order backlog and service, in all divisions but Machine Automation.",
+                  "company": "abb",
+                  "fiscal_year": 2025,
+                  "report_year": 2025,
+                  "page": 41,
+                  "quote": "Revenues increased in all divisions except the Machine Automation division, reflecting strong execution of the order backlog, as well as positive developments in the service business, led by the Marine & Ports and Energy Industries divisions."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "writer": {
+    "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year, and what drove it?": [
+      {
+        "tool_calls": [
+          {
+            "name": "Draft",
+            "args": {
+              "statements": [
+                {
+                  "text": "Siemens grew faster: its automation revenue rose 10.6%, against 5.1% at ABB.",
+                  "evidence_ids": [
+                    "T1-3",
+                    "T2-3"
+                  ]
+                },
+                {
+                  "text": "Siemens: Digital Industries revenue rose from EUR 17,788 million in fiscal 2025 to EUR 19,677 million in fiscal 2026. This includes its software business.",
+                  "evidence_ids": [
+                    "T1-1",
+                    "T1-2"
+                  ]
+                },
+                {
+                  "text": "The report links this to a continued recovery in demand, particularly in discrete automation, and names electronic design automation (EDA) as a main driver of growth in software.",
+                  "evidence_ids": [
+                    "T3-1",
+                    "T3-2"
+                  ]
+                },
+                {
+                  "text": "ABB: Automation revenue rose from USD 7,692 million in fiscal 2024 to USD 8,084 million in fiscal 2025.",
+                  "evidence_ids": [
+                    "T2-1",
+                    "T2-2"
+                  ]
+                },
+                {
+                  "text": "ABB credits its order backlog and its service business. Machine Automation was the only division that did not grow.",
+                  "evidence_ids": [
+                    "T4-1"
+                  ]
+                },
+                {
+                  "text": "The two companies report in different currencies, so compare the growth rates and not the amounts.",
+                  "evidence_ids": [
+                    "T1-1",
+                    "T2-1"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "verifier": {
+    "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year, and what drove it?": [
+      {
+        "tool_calls": [
+          {
+            "name": "read_skill",
+            "args": {}
+          }
+        ]
+      },
+      {
+        "tool_calls": [
+          {
+            "name": "Review",
+            "args": {
+              "problems": []
+            }
+          }
+        ]
+      }
+    ]
+  }
 }

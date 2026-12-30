@@ -1,0 +1,169 @@
+"""Starts, continues and resumes runs. The command line uses this file, and so will the web page."""
+
+import getpass
+import hashlib
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command
+
+from research_team import single_agent
+from research_team.config import Settings
+from research_team.models import get_chat_model
+from research_team.run_log import AgentRecorder, RunLog, TokenLimitReached
+from research_team.screening import looks_like_injection
+from research_team.skills import SKILL_FOR_AGENT, get_skill
+from research_team.team import formats
+from research_team.team.agents import AgentRunner, get_instructions_version
+from research_team.team.graph import ResearchTeam
+from research_team.tools import make_tools
+
+REFUSED_QUESTION = "Refused: the question looks like an attempt to change the agents' instructions."
+
+# The only types of our own that a saved run may contain.
+SAVED_TYPES = [formats.Task, formats.Evidence, formats.Draft, formats.Problem]
+
+
+class RunError(Exception):
+    """A run cannot continue. The message says why."""
+
+
+@dataclass
+class Progress:
+    """Where a run is now. It has either a plan that needs a decision, or an answer."""
+
+    plan: list[dict] | None = None
+    answer: str | None = None
+
+
+def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
+    """Return the run id and the answer."""
+    instructions_version = hashlib.sha256(single_agent.INSTRUCTIONS.encode()).hexdigest()[:8]
+    log = RunLog.start(
+        settings.database_url,
+        question=question,
+        version="single_agent",
+        model=describe_model(settings),
+        instructions_version=instructions_version,
+        skills="off",
+    )
+    if looks_like_injection(question):
+        log.finish("refused", REFUSED_QUESTION)
+        return log.run_id, REFUSED_QUESTION
+
+    tools = {tool.name for tool in make_tools(settings.database_url)}
+    recorder = AgentRecorder(log, "single_agent", tools, settings.max_tokens_per_run)
+    try:
+        messages = single_agent.ask_single_agent(
+            question, get_chat_model(settings), settings.database_url, recorder
+        )
+    except Exception as error:
+        log.finish("stopped", f"Stopped: {error}")
+        raise
+    answer = messages[-1].text
+    log.finish("finished", answer)
+    return log.run_id, answer
+
+
+def start_team_run(question: str, settings: Settings, use_skills: bool = True) -> str:
+    """Record a new run and return its id. continue_team_run does the work."""
+    log = RunLog.start(
+        settings.database_url,
+        question=question,
+        version="team",
+        **describe_versions(settings, use_skills),
+    )
+    if looks_like_injection(question):
+        log.finish("refused", REFUSED_QUESTION)
+    return log.run_id
+
+
+def continue_team_run(
+    run_id: str,
+    settings: Settings,
+    decision: str | None = None,
+    comment: str = "",
+    get_model: Callable[[str], BaseChatModel] | None = None,
+) -> Progress:
+    """Work until the run needs a decision or has an answer.
+
+    This also resumes a run that stopped halfway: finished steps are not repeated.
+    decision is "approve", "change" or "reject". Tests pass their own get_model.
+    """
+    log = RunLog(settings.database_url, run_id)
+    run = log.read()
+    if run is None or run["version"] != "team":
+        raise RunError(f"There is no team run with the id {run_id}.")
+    if run["answer"] is not None:
+        return Progress(answer=run["answer"])
+
+    # One answer must come from one set of versions, or its log would be wrong.
+    use_skills = run["skills"] != "off"
+    for name, current in describe_versions(settings, use_skills).items():
+        if run[name] != current:
+            label = name.replace("_", " ")
+            raise RunError(f"The {label} changed since this run started. Ask the question again.")
+
+    runner = AgentRunner(
+        settings=settings,
+        log=log,
+        get_model=get_model or (lambda agent_name: get_chat_model(settings, agent_name)),
+        use_skills=use_skills,
+    )
+    with open_graph(settings, runner) as graph:
+        config = {"configurable": {"thread_id": run_id}}
+        saved = graph.get_state(config)
+
+        if not saved.values:
+            next_input = {"question": run["question"]}
+        elif saved.interrupts:
+            if decision is None:
+                return Progress(plan=saved.interrupts[0].value)
+            next_input = Command(
+                resume={
+                    "decision": decision,
+                    "comment": comment,
+                    "decided_by": getpass.getuser(),
+                }
+            )
+        else:
+            next_input = None  # Continue from the last saved step.
+
+        try:
+            graph.invoke(next_input, config)
+        except TokenLimitReached as error:
+            raise RunError(
+                f"Stopped: {error}. Raise MAX_TOKENS_PER_RUN and resume to continue."
+            ) from error
+
+        saved = graph.get_state(config)
+        if saved.interrupts:
+            return Progress(plan=saved.interrupts[0].value)
+        return Progress(answer=saved.values["answer"])
+
+
+@contextmanager
+def open_graph(settings: Settings, runner: AgentRunner) -> Iterator[CompiledStateGraph]:
+    """Connect the team to the database, where LangGraph saves the state after every step."""
+    with PostgresSaver.from_conn_string(settings.database_url) as checkpointer:
+        checkpointer.serde = JsonPlusSerializer(allowed_msgpack_modules=SAVED_TYPES)
+        checkpointer.setup()
+        yield ResearchTeam(runner).build(checkpointer)
+
+
+def describe_versions(settings: Settings, use_skills: bool) -> dict[str, str]:
+    skills = [get_skill(agent_name) for agent_name in SKILL_FOR_AGENT] if use_skills else []
+    return {
+        "model": describe_model(settings),
+        "instructions_version": get_instructions_version(),
+        "skills": ", ".join(f"{skill.name} {skill.version}" for skill in skills) or "off",
+    }
+
+
+def describe_model(settings: Settings) -> str:
+    return settings.bedrock_model_id if settings.model_mode == "bedrock" else "sample responses"

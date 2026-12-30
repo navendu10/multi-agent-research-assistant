@@ -6,7 +6,7 @@
 
 A team of AI agents that answers research questions about industrial automation companies, using only their published annual reports. Every figure names the page it came from, and the design checks every claim before an answer goes out.
 
-> **Status: in development.** The single-agent baseline works on a sample question. The agent team is next. Nothing has been tested with a real language model yet.
+> **Status: in development.** The single agent and the agent team each work on a sample question, with agent replies written by hand. Nothing has been tested with a real language model yet.
 
 **Contents:** [Why](#why) · [Features](#features) · [Architecture](#architecture) · [Key results](#key-results) · [Getting started](#getting-started) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Limitations](#limitations) · [License](#license)
 
@@ -24,16 +24,23 @@ A single AI agent can miss details like these. This project tests whether a team
 | Refuses a key figure that is not on the page it cites | Ready |
 | Keeps restated figures side by side, each with its source report | Ready |
 | Does all arithmetic in code, not in the model's text | Ready |
-| Runs one sample question without an AWS account | Ready |
+| Plans the work and waits for your approval or changes | Ready |
+| Researches in parallel, then checks every claim against its source | Ready |
+| Sends failed work back, at most twice, and marks what is still unverified | Ready |
+| Uses written [skills](skills) that can be switched on and off | Ready |
+| Resumes a stopped run without repeating finished steps | Ready |
+| Shows a trace of every step, tool call and approval, with tokens, cost and time | Ready |
+| Limits each agent to its own tools, and logs any other attempt | Ready |
+| Screens questions and report text for common prompt injection phrases, and caps tokens per run | Ready |
+| Runs two sample questions without an AWS account | Ready |
 | Scans every commit for secrets | Ready |
-| Plans the work and waits for your approval | Planned |
-| Researches in parallel, then verifies every claim against its source | Planned |
-| Uses written skills that can be switched on and off | Planned |
-| Shows a trace of every step, with its cost and time | Planned |
+| Offers the tools through Model Context Protocol (MCP) servers | Planned |
+| Searches by meaning as well as by keyword, using embeddings | Planned |
+| Web page | Planned |
 
 ## Architecture
 
-The design has five agents that share one record of evidence. The verifier decides whether an answer can go out.
+Five agents share one record of evidence. The verifier decides whether an answer can go out.
 
 ```mermaid
 flowchart TD
@@ -51,7 +58,25 @@ flowchart TD
     verifier -- pass --> brief([Cited answer])
 ```
 
-What runs today is the single agent that this team will be measured against:
+Each agent has one job and only the tools that job needs:
+
+| Agent | Tools | Skill |
+| --- | --- | --- |
+| Supervisor | None | None |
+| Document researcher | Search reports | [Read a financial report](skills/read-financial-report/SKILL.md) |
+| Data analyst | Look up figures, calculate | None |
+| Writer | None | None |
+| Verifier | None | [Verify claims](skills/verify-claims/SKILL.md) |
+
+The main design choices:
+
+- **Code checks before the model does.** Code confirms that each quote is on its page, each figure is in the checked table, each calculation repeats, and each number in the answer has a source. The verifier's model then judges only the meaning.
+- **Growth must come from one report.** This stops the restatement mistake described above.
+- **Agents hand over fixed fields, not free text.** See [`formats.py`](src/research_team/team/formats.py).
+- **Code writes the citations.** The answer cannot cite a page that no agent found.
+- **Every answer can be explained later.** The database keeps who approved the plan, and the versions of the model, instructions and skills.
+
+The team will be measured against this single agent:
 
 ```mermaid
 flowchart LR
@@ -114,36 +139,70 @@ uv run research-team load
 
 This downloads eight annual reports, about 85 MB, from the companies' own websites. If a site refuses the download, the message tells you which PDF to save by hand and where.
 
-**3. Ask a question**
+**3. Ask the agent team**
+
+```sh
+uv run research-team ask --team "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year, and what drove it?"
+```
+
+The team shows its plan. Press Enter to approve it, or type what to change. The answer starts like this:
+
+```
+Siemens grew faster: its automation revenue rose 10.6%, against 5.1% at ABB. [1][2]
+```
+
+It ends with a list of sources and the id of the run. Use that id to see every step, or to continue a run that stopped:
+
+```sh
+uv run research-team trace RUN_ID
+uv run research-team resume RUN_ID
+```
+
+**4. Compare it with the single agent**
 
 ```sh
 uv run research-team ask "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?"
 ```
 
-Without Amazon Bedrock, only this question has an answer. The tools really run, but the reply was written by hand to show how the agent works.
+Without Amazon Bedrock, only these two questions have an answer. The tools, checks and saving really run, but the agents' replies were written by hand, so a changed plan comes back the same.
+
+With Bedrock, add `--no-skills` to run the team without its skills.
 
 ### Use Amazon Bedrock
 
 1. Sign in to AWS on your machine with `aws configure sso` or `aws configure`.
 2. Copy `.env.example` to `.env`, then set `MODEL_MODE=bedrock`, `BEDROCK_MODEL_ID`, `AWS_REGION` and `AWS_PROFILE`.
 3. Run `uv run research-team setup` again. It sends one short message to the model, which AWS charges for.
+4. To see costs in the trace, set `INPUT_TOKEN_PRICE` and `OUTPUT_TOKEN_PRICE` to your model's prices.
 
 Never put AWS keys in this repository or in `.env`.
 
 ## Project structure
 
-Start with `cli.py`. Each command there calls one of the other files.
+Start with `team/graph.py`. It shows the whole path a question takes, and each step calls one of the other files.
 
 ```
 src/research_team/
-  cli.py            The setup, load and ask commands
-  config.py         Settings, such as which model to use
+  cli.py            The commands
+  runs.py           Starts, continues and resumes runs
+  team/
+    graph.py        The path a question takes through the team
+    agents.py       What each agent is told, and which tools it may use
+    formats.py      The fixed formats agents use to hand over work
+    checks.py       The checks done in code
+    answer.py       Writes the final answer with its citations
   single_agent.py   The single agent and its instructions
-  tools.py          The agent's three tools: search, figures and calculator
+  tools.py          The three tools: search, figures and calculator
+  skills.py         Loads the skills
+  screening.py      Looks for prompt injection
+  run_log.py        Records steps, tokens, time and approvals
+  trace.py          Shows the record of a run
   loading.py        Downloads and checks the reports, then saves text and figures
   models.py         Chooses the language model
+  config.py         Settings, such as which model to use
   db.py             Creates the database tables
   schema.sql        Defines the tables and lists the five companies
+skills/             The two written guides that agents can load
 sources/            The list of reports, and the key figures with their pages
 recordings/         The sample responses
 tests/              Examples of how each part should behave
@@ -163,13 +222,16 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 - [x] **Setup:** settings, local database, model adapter, secret scan, automatic tests
 - [x] **Foundation:** report loading, search, figures table, single-agent baseline
 - [ ] **Rockwell Automation:** add its two reports
-- [ ] **Agent team:** five agents, two skills, plan approval, verification
+- [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
+- [ ] **MCP servers:** offer the search and figures tools through the Model Context Protocol
+- [ ] **Search by meaning:** add embeddings with Amazon Bedrock and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
 - [ ] **Test questions:** 50 questions with agreed answers, 10 for tuning and 40 for the final test
-- [ ] **Demo:** web page, run trace, measured results
+- [ ] **Demo:** web page, measured results
 
 ## Limitations
 
 - Four of the five companies are loaded: Siemens, ABB, Schneider Electric and Emerson.
+- Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
 - Search matches words. Search by meaning needs Amazon Bedrock and comes later.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.
 - Answers are for research and are not investment advice.
