@@ -1,58 +1,70 @@
-"""Command line entry point."""
+"""The research-team command.
+
+`research-team setup` prepares the database, then checks that the database and the model work.
+"""
 
 import argparse
 import sys
-from collections.abc import Callable
 
 from pydantic import ValidationError
 
 from research_team.config import Settings
-from research_team.db import apply_schema, company_names
+from research_team.db import create_tables, get_company_names
 from research_team.models import get_chat_model
 
 READY_PROMPT = "Reply with the single word: ready"
 
 
-def _check_database(settings: Settings) -> str:
-    apply_schema(settings.database_url)
-    return f"{len(company_names(settings.database_url))} companies loaded"
-
-
-def _check_model(settings: Settings) -> str:
-    reply = get_chat_model(settings).invoke(READY_PROMPT)
-    if not reply.text.strip():
-        raise RuntimeError("the model returned an empty reply")
-    if settings.model_mode == "recorded":
-        return "sample responses in use; Amazon Bedrock was not called"
-    return f"{settings.bedrock_model_id} replied"
-
-
-def setup() -> int:
-    """Prepare the database and check that every part works."""
-    try:
-        settings = Settings()
-    except ValidationError as error:
-        for problem in error.errors():
-            print(f"FAILED  Settings: {problem['msg']}")
-        return 1
-
-    checks: dict[str, Callable[[Settings], str]] = {
-        "Database": _check_database,
-        "Model": _check_model,
-    }
-    failed = False
-    for name, check in checks.items():
-        try:
-            print(f"OK      {name}: {check(settings)}")
-        except Exception as error:  # Report every failed part, not only the first.
-            failed = True
-            print(f"FAILED  {name}: {error}")
-    return int(failed)
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(prog="research-team")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("setup", help="prepare the database and check that every part works")
-    parser.parse_args()
-    sys.exit(setup())
+    commands.add_parser("setup", help="prepare the database and check that everything works")
+    parser.parse_args()  # "setup" is the only command so far.
+
+    everything_works = run_setup()
+    sys.exit(0 if everything_works else 1)
+
+
+def run_setup() -> bool:
+    """Run each check and print its result. Return True if all of them passed."""
+    try:
+        settings = Settings()
+    except ValidationError as error:
+        print(f"FAILED  Settings: {error.errors()[0]['msg']}")
+        return False
+
+    # Run both checks even if the first one fails, so every problem is shown at once.
+    database_works = check_database(settings)
+    model_works = check_model(settings)
+    return database_works and model_works
+
+
+def check_database(settings: Settings) -> bool:
+    try:
+        create_tables(settings.database_url)
+        companies = get_company_names(settings.database_url)
+    except Exception as error:
+        print(f"FAILED  Database: {error}")
+        print("        Is it running? Start it with: docker compose up -d --wait")
+        return False
+
+    print(f"OK      Database: {len(companies)} companies loaded")
+    return True
+
+
+def check_model(settings: Settings) -> bool:
+    try:
+        reply = get_chat_model(settings).invoke(READY_PROMPT)
+    except Exception as error:
+        print(f"FAILED  Model: {error}")
+        return False
+
+    if not reply.text.strip():
+        print("FAILED  Model: the reply was empty")
+        return False
+
+    if settings.model_mode == "recorded":
+        print("OK      Model: sample responses in use; Amazon Bedrock was not called")
+    else:
+        print(f"OK      Model: {settings.bedrock_model_id} replied")
+    return True

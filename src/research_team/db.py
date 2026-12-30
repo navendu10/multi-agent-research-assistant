@@ -1,16 +1,20 @@
-"""Local PostgreSQL database."""
+"""Reads from and writes to the local PostgreSQL database."""
 
-from importlib.resources import files
+from pathlib import Path
 
 import psycopg
 
-
-def apply_schema(database_url: str) -> None:
-    schema = files("research_team").joinpath("schema.sql").read_text(encoding="utf-8")
-    with psycopg.connect(database_url, connect_timeout=5) as conn:
-        conn.execute(schema)
+SCHEMA_FILE = Path(__file__).with_name("schema.sql")
+CONNECT_TIMEOUT_SECONDS = 5
 
 
-def company_names(database_url: str) -> list[str]:
-    with psycopg.connect(database_url, connect_timeout=5) as conn:
-        return [name for (name,) in conn.execute("SELECT name FROM companies ORDER BY name")]
+def create_tables(database_url: str) -> None:
+    """Create the tables and add the five companies. Safe to run more than once."""
+    with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as connection:
+        connection.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
+
+
+def get_company_names(database_url: str) -> list[str]:
+    with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as connection:
+        rows = connection.execute("SELECT name FROM companies ORDER BY name").fetchall()
+    return [row[0] for row in rows]

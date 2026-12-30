@@ -41,6 +41,20 @@ If port 5433 is already in use, copy `.env.example` to `.env` and set `DB_PORT`.
 
 Never put AWS keys in this repository or in `.env`.
 
+## Find your way around the code
+
+Start with `cli.py`. It runs the setup command and calls the other files in order.
+
+| File in `src/research_team/` | What it does |
+| --- | --- |
+| `cli.py` | Runs `research-team setup` and prints the result of each check |
+| `config.py` | Reads the settings, such as which model to use |
+| `db.py` | Creates the database tables and reads from them |
+| `schema.sql` | Defines the tables and lists the five companies |
+| `models.py` | Chooses the language model: Amazon Bedrock or sample responses |
+
+The sample responses are in `recordings/sample.json`. The tests in `tests/` show how each part should behave.
+
 ## Develop
 
 ```sh

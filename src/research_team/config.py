@@ -1,4 +1,4 @@
-"""Settings, read from environment variables or a local .env file."""
+"""Settings for the app, read from environment variables or a local .env file."""
 
 from typing import Literal
 
@@ -7,12 +7,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Each field is filled from the setting of the same name, such as MODEL_MODE."""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
+    # "recorded" replays sample responses. "bedrock" calls Amazon Bedrock.
     model_mode: Literal["recorded", "bedrock"] = "recorded"
+
+    # Used only in "bedrock" mode.
     bedrock_model_id: str | None = None
     aws_region: str | None = None
     aws_profile: str | None = None
+
     db_port: int = 5433
 
     @property
@@ -20,10 +26,11 @@ class Settings(BaseSettings):
         return f"postgresql://research:research@127.0.0.1:{self.db_port}/research"
 
     @model_validator(mode="after")
-    def _bedrock_needs_model_and_region(self) -> "Settings":
+    def check_bedrock_settings(self) -> "Settings":
+        """Stop early, with a clear message, if Bedrock is chosen but not set up."""
         if self.model_mode == "bedrock":
-            required = {"BEDROCK_MODEL_ID": self.bedrock_model_id, "AWS_REGION": self.aws_region}
-            missing = [name for name, value in required.items() if not value]
-            if missing:
-                raise ValueError(f"MODEL_MODE=bedrock also needs {' and '.join(missing)}")
+            if not self.bedrock_model_id:
+                raise ValueError("MODEL_MODE=bedrock also needs BEDROCK_MODEL_ID")
+            if not self.aws_region:
+                raise ValueError("MODEL_MODE=bedrock also needs AWS_REGION")
         return self
