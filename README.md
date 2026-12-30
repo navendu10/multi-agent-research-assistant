@@ -170,7 +170,7 @@ With Bedrock, add `--no-skills` to run the team without its skills.
 
 ### Use Amazon Bedrock
 
-1. Sign in to AWS on your machine with `aws configure sso` or `aws configure`.
+1. Sign in to AWS on your machine with `aws login`, or with `aws configure sso` if your organization uses single sign-on.
 2. Copy `.env.example` to `.env`, then set `MODEL_MODE=bedrock`, `BEDROCK_MODEL_ID`, `AWS_REGION` and `AWS_PROFILE`.
 3. Run `uv run research-team setup` again. It sends one short message to the model, which AWS charges for.
 4. To see costs in the trace, set `INPUT_TOKEN_PRICE` and `OUTPUT_TOKEN_PRICE` to your model's prices.
