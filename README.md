@@ -137,7 +137,14 @@ If port 5433 is already in use, copy `.env.example` to `.env` and set `DB_PORT`.
 uv run research-team load
 ```
 
-This downloads eight annual reports, about 85 MB, from the companies' own websites. If a site refuses the download, the message tells you which PDF to save by hand and where.
+There are ten annual reports, about 90 MB. The command downloads eight of them from the companies' own websites. The two from Rockwell Automation are on a site that refuses automatic downloads, so save them by hand first:
+
+| Open and save | As |
+| --- | --- |
+| [Rockwell Automation 2025](https://www.sec.gov/Archives/edgar/data/1024478/000130817925000664/rok015024-ars.pdf) | `data/reports/rockwell-2025.pdf` |
+| [Rockwell Automation 2026](https://www.sec.gov/Archives/edgar/data/1024478/000102447826000095/rok016157-arsa.pdf) | `data/reports/rockwell-2026.pdf` |
+
+Without them, the other eight still load, and both sample questions work.
 
 **3. Ask the agent team**
 
@@ -221,7 +228,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 - [x] **Setup:** settings, local database, model adapter, secret scan, automatic tests
 - [x] **Foundation:** report loading, search, figures table, single-agent baseline
-- [ ] **Rockwell Automation:** add its two reports
+- [x] **Rockwell Automation:** add its two reports
 - [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
 - [ ] **MCP servers:** offer the search and figures tools through the Model Context Protocol
 - [ ] **Search by meaning:** add embeddings with Amazon Bedrock and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
@@ -230,7 +237,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 ## Limitations
 
-- Four of the five companies are loaded: Siemens, ABB, Schneider Electric and Emerson.
+- The text of Rockwell's 2025 report comes from a scan-like layer in the PDF, so some words are split and a dollar sign can appear as "S". Its key figures were checked against the page.
 - Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
 - Search matches words. Search by meaning needs Amazon Bedrock and comes later.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.

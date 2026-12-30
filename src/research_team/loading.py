@@ -10,6 +10,7 @@ For each report listed in sources/reports.csv:
 
 import csv
 import hashlib
+import unicodedata
 import urllib.request
 from pathlib import Path
 
@@ -89,17 +90,40 @@ def read_pages(pdf_file: Path) -> list[str]:
     """Return the text of each page. The first item is PDF page 1."""
     pdf = pypdfium2.PdfDocument(pdf_file)
     try:
-        # The PDF library ends lines with \r\n.
-        pages = [page.get_textpage().get_text_bounded().replace("\r\n", "\n") for page in pdf]
+        pages = [page.get_textpage().get_text_bounded() for page in pdf]
     finally:
         pdf.close()
+
+    # Use ordinary line ends and spaces. Some PDFs contain special ones that look the same.
+    pages = [page.replace("\r\n", "\n").replace("\xa0", " ") for page in pages]
 
     # Some PDFs use fonts that turn into meaningless symbols. Every readable report
     # contains the word "revenue" or "sales".
     all_text = " ".join(pages).lower()
     if "revenue" not in all_text and "sales" not in all_text:
         raise LoadingError(f"the text of {pdf_file} cannot be read")
-    return pages
+    return [remove_unreadable_copy(page) for page in pages]
+
+
+def remove_unreadable_copy(page_text: str) -> str:
+    """Keep only the readable text of a page that also holds a garbled copy of itself.
+
+    Rockwell's 2025 report needs this. Each page has readable text first, then the same text
+    in a font that turns into symbols. Agents could mistake those symbols for real numbers.
+    """
+    lines = page_text.splitlines()
+    garbled_lines = [number for number, line in enumerate(lines) if is_garbled(line)]
+    if len(garbled_lines) < 5:  # A few odd lines are normal, such as special bullet points.
+        return page_text
+    return "\n".join(lines[: garbled_lines[0]])
+
+
+def is_garbled(line: str) -> bool:
+    """True if over a fifth of the characters are codes that do not stand for any letter."""
+    characters = [character for character in line if not character.isspace()]
+    # Unicode gives such codes a category that starts with "C".
+    codes = [character for character in characters if unicodedata.category(character)[0] == "C"]
+    return len(codes) > len(characters) / 5
 
 
 def check_figures(figures: list[dict[str, str]], pages: list[str]) -> None:
