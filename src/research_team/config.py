@@ -1,9 +1,12 @@
 """Settings for the app, read from environment variables or a local .env file."""
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PROJECT_FOLDER = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -20,10 +23,14 @@ class Settings(BaseSettings):
     aws_profile: str | None = None
 
     db_port: int = 5433
+    db_name: str = "research"
+
+    # Where the downloaded reports are kept. Git ignores this folder.
+    reports_folder: Path = PROJECT_FOLDER / "data" / "reports"
 
     @property
     def database_url(self) -> str:
-        return f"postgresql://research:research@127.0.0.1:{self.db_port}/research"
+        return f"postgresql://research:research@127.0.0.1:{self.db_port}/{self.db_name}"
 
     @model_validator(mode="after")
     def check_bedrock_settings(self) -> "Settings":

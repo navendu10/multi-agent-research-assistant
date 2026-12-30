@@ -1,0 +1,9 @@
+company_id,fiscal_year,title,url,sha256
+siemens,2025,Siemens Report 2025,https://assets.new.siemens.com/siemens/assets/api/uuid:428ea18a-e7ab-4f93-a160-33908f1c3540/Siemens-Annual-Report-2025.pdf,a702335f2c2d4f18d3ead4053df2fc3a9be3ad69b062bedd938f3b2551213b27
+siemens,2026,Siemens Report 2026,https://assets.new.siemens.com/siemens/assets/api/uuid:d1612b6e-ad6f-4d5c-b047-0799da13cd05/siemens-annual-report-2026.pdf,d90595083e2fde24245fff20841428c7cd5566d604303ec9f0b4a86a3dac86c1
+abb,2024,ABB Financial Report 2024,https://library.e.abb.com/public/e209b7a3e9854897844845807632dcea/Financial%20Report%202024.pdf,5f79b3e4498881ffe058511721b834dbd4b65182f13d23c6369cb394e5e3cca9
+abb,2025,ABB Financial Report 2025,https://library.e.abb.com/public/b32991481e8b4418a5c5261c5ff25440/ABB%20Financial%20Report%202025.pdf,df0f0ba33dcf5efc1bbcd98c508e056770de5c1a7a4c3446f466099664d2a7c9
+schneider,2024,Schneider Electric Universal Registration Document 2024,https://www.se.com/ww/en/assets/564/document/510443/2024-universal-registration-document.pdf,88c05720bf7d3f9e3ae2e4fc69c45687da3d7cc88d002f338f538003c4e8e98a
+schneider,2025,Schneider Electric Universal Registration Document 2025,https://download.se.com/files?p_Doc_Ref=2025-URD&p_enDocType=Institutional+Document,6ca8d7f0faa864cf46a98b1ae8c3ae85979d310d6c0f436dc169d525c706b568
+emerson,2025,"Emerson Form 10-K, fiscal 2025",https://ir.emerson.com/sec-filings/all-sec-filings/content/0000032604-25-000087/0000032604-25-000087.pdf,dd8c2e8aebb6f903a2f6c32c1d660f4a87df1d4d73d62f369031f683ab8aca94
+emerson,2026,Emerson 2026 Annual Report,https://ir.emerson.com/_assets/_b975f4ecbce779495a2e466f50631511/emerson/db/950/10263/annual_report/2026_Annual_Report_-_Emerson.pdf,0a068afd8244b74aad98f5948ee276774f978178a5d2833f3866e9365fdfaefb

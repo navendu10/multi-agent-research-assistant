@@ -5,17 +5,15 @@ changed in the settings without touching any agent.
 """
 
 import json
-from pathlib import Path
 from typing import Any
 
 from langchain_aws import ChatBedrockConverse
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from research_team.config import Settings
+from research_team.config import PROJECT_FOLDER, Settings
 
-PROJECT_FOLDER = Path(__file__).resolve().parents[2]
 SAMPLE_RESPONSES = PROJECT_FOLDER / "recordings" / "sample.json"
 
 
@@ -33,29 +31,46 @@ def get_chat_model(settings: Settings) -> BaseChatModel:
 
 
 class MissingRecording(LookupError):
-    """No sample response is stored for this prompt."""
+    """No sample response is stored for this question."""
 
 
 class RecordedChatModel(BaseChatModel):
     """A stand-in model that looks up stored replies, so no AWS account is needed.
 
-    If a prompt has no stored reply, it raises an error. It never makes one up, because a
+    If a question has no stored reply, it raises an error. It never makes one up, because a
     made-up reply could be mistaken for a real answer.
     """
 
-    # Maps each prompt to its stored reply.
-    replies: dict[str, str]
+    # Maps each question to its stored replies, in order. A reply is either
+    # {"text": "..."} or {"tool_calls": [{"name": "...", "args": {...}}]}.
+    replies: dict[str, list[dict[str, Any]]]
 
     @property
     def _llm_type(self) -> str:
         """LangChain requires every model to have a type name."""
         return "recorded"
 
-    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
-        """LangChain calls this method when an agent uses model.invoke(...)."""
-        prompt = messages[-1].text
-        if prompt not in self.replies:
-            raise MissingRecording(f"No recorded response for: {prompt!r}")
+    def bind_tools(self, tools: Any, **kwargs: Any) -> "RecordedChatModel":
+        """LangChain calls this to describe the tools. Stored replies do not need them."""
+        return self
 
-        reply = AIMessage(content=self.replies[prompt])
+    def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
+        """LangChain calls this method each time it needs the model's next reply."""
+        question = next(m.text for m in messages if isinstance(m, HumanMessage))
+        replies_so_far = sum(isinstance(m, AIMessage) for m in messages)
+
+        stored_replies = self.replies.get(question, [])
+        if replies_so_far >= len(stored_replies):
+            raise MissingRecording(
+                f"No sample response for: {question!r}. Set MODEL_MODE=bedrock to ask anything."
+            )
+
+        stored = stored_replies[replies_so_far]
+        reply = AIMessage(
+            content=stored.get("text", ""),
+            tool_calls=[
+                {**call, "id": f"call-{replies_so_far}-{number}"}
+                for number, call in enumerate(stored.get("tool_calls", []))
+            ],
+        )
         return ChatResult(generations=[ChatGeneration(message=reply)])

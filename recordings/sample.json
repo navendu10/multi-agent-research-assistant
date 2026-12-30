@@ -1,3 +1,50 @@
 {
-  "Reply with the single word: ready": "ready"
+  "Reply with the single word: ready": [
+    {
+      "text": "ready"
+    }
+  ],
+  "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?": [
+    {
+      "tool_calls": [
+        {
+          "name": "get_figures",
+          "args": {
+            "company": "siemens",
+            "metric": "automation_revenue"
+          }
+        },
+        {
+          "name": "get_figures",
+          "args": {
+            "company": "abb",
+            "metric": "automation_revenue"
+          }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "calculate",
+          "args": {
+            "calculation": "percent_change",
+            "first": 17788,
+            "second": 19677
+          }
+        },
+        {
+          "name": "calculate",
+          "args": {
+            "calculation": "percent_change",
+            "first": 7692,
+            "second": 8084
+          }
+        }
+      ]
+    },
+    {
+      "text": "Siemens grew faster: 10.6%, against 5.1% at ABB.\n\n- Siemens: Digital Industries revenue rose from €17,788 million to €19,677 million in the year to September 2026 (Siemens Report 2026, page 9). This includes its software business.\n- ABB: Automation revenue rose from $7,692 million to $8,084 million in the year to December 2025 (ABB Financial Report 2025, page 40).\n\nThe two years end nine months apart, and the currencies differ, so compare the growth rates and not the amounts."
+    }
+  ]
 }
