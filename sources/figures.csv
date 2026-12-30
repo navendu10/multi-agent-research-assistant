@@ -1,0 +1,49 @@
+company_id,report_year,fiscal_year,metric,label,value_millions,page
+siemens,2025,2025,group_revenue,Revenue,78914,43
+siemens,2025,2024,group_revenue,Revenue,75930,43
+siemens,2025,2025,automation_revenue,Digital Industries revenue (includes software),17788,9
+siemens,2025,2024,automation_revenue,Digital Industries revenue (includes software),18536,9
+siemens,2025,2025,automation_profit,Digital Industries profit,2643,9
+siemens,2025,2024,automation_profit,Digital Industries profit,3498,9
+siemens,2026,2026,group_revenue,Revenue,83372,41
+siemens,2026,2025,group_revenue,Revenue,78914,41
+siemens,2026,2026,automation_revenue,Digital Industries revenue (includes software),19677,9
+siemens,2026,2025,automation_revenue,Digital Industries revenue (includes software),17788,9
+siemens,2026,2026,automation_profit,Digital Industries profit,3753,9
+siemens,2026,2025,automation_profit,Digital Industries profit,2643,9
+abb,2024,2024,group_revenue,Revenues,32850,29
+abb,2024,2023,group_revenue,Revenues,32235,29
+abb,2024,2024,automation_revenue,Process Automation revenues,6756,41
+abb,2024,2023,automation_revenue,Process Automation revenues,6270,41
+abb,2024,2024,automation_profit,Process Automation Operational EBITA,1025,41
+abb,2024,2023,automation_profit,Process Automation Operational EBITA,909,41
+abb,2025,2025,group_revenue,Revenues,33220,28
+abb,2025,2024,group_revenue,Revenues,30583,28
+abb,2025,2025,automation_revenue,Automation revenues,8084,40
+abb,2025,2024,automation_revenue,Automation revenues,7692,40
+abb,2025,2025,automation_profit,Automation Operational EBITA,1132,40
+abb,2025,2024,automation_profit,Automation Operational EBITA,1080,40
+schneider,2024,2024,group_revenue,Revenue,38153,572
+schneider,2024,2023,group_revenue,Revenue,35902,572
+schneider,2024,2024,automation_revenue,Industrial Automation revenue,7022,572
+schneider,2024,2023,automation_revenue,Industrial Automation revenue,7661,572
+schneider,2024,2024,automation_profit,Industrial Automation adjusted EBITA,1041,572
+schneider,2024,2023,automation_profit,Industrial Automation adjusted EBITA,1304,572
+schneider,2025,2025,group_revenue,Revenue,40152,554
+schneider,2025,2024,group_revenue,Revenue,38153,554
+schneider,2025,2025,automation_revenue,Industrial Automation revenue,7022,554
+schneider,2025,2024,automation_revenue,Industrial Automation revenue,7022,554
+schneider,2025,2025,automation_profit,Industrial Automation adjusted EBITA,994,554
+schneider,2025,2024,automation_profit,Industrial Automation adjusted EBITA,1041,554
+emerson,2025,2025,group_revenue,Net sales,18016,37
+emerson,2025,2024,group_revenue,Net sales,17492,37
+emerson,2025,2025,automation_revenue,Net sales (whole company),18016,37
+emerson,2025,2024,automation_revenue,Net sales (whole company),17492,37
+emerson,2025,2025,automation_profit,Total segment earnings,3780,70
+emerson,2025,2024,automation_profit,Total segment earnings,3089,70
+emerson,2026,2026,group_revenue,Net sales,18982,39
+emerson,2026,2025,group_revenue,Net sales,18016,39
+emerson,2026,2026,automation_revenue,Net sales (whole company),18982,39
+emerson,2026,2025,automation_revenue,Net sales (whole company),18016,39
+emerson,2026,2026,automation_profit,Total segment earnings,4144,72
+emerson,2026,2025,automation_profit,Total segment earnings,3780,72
