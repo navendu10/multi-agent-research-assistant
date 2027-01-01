@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
@@ -48,7 +49,7 @@ def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
         settings.database_url,
         question=question,
         version="single_agent",
-        model=describe_model(settings),
+        model=settings.model_name,
         instructions_version=instructions_version,
         skills="off",
     )
@@ -140,6 +141,10 @@ def continue_team_run(
             raise RunError(
                 f"Stopped: {error}. Raise MAX_TOKENS_PER_RUN and resume to continue."
             ) from error
+        except ModelRateLimitError as error:
+            raise RunError(
+                "The model's request limit was reached. The run is saved. Wait, then resume it."
+            ) from error
 
         saved = graph.get_state(config)
         if saved.interrupts:
@@ -159,11 +164,7 @@ def open_graph(settings: Settings, runner: AgentRunner) -> Iterator[CompiledStat
 def describe_versions(settings: Settings, use_skills: bool) -> dict[str, str]:
     skills = [get_skill(agent_name) for agent_name in SKILL_FOR_AGENT] if use_skills else []
     return {
-        "model": describe_model(settings),
+        "model": settings.model_name,
         "instructions_version": get_instructions_version(),
         "skills": ", ".join(f"{skill.name} {skill.version}" for skill in skills) or "off",
     }
-
-
-def describe_model(settings: Settings) -> str:
-    return settings.bedrock_model_id if settings.model_mode == "bedrock" else "sample responses"

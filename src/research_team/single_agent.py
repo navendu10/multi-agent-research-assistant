@@ -8,7 +8,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
-from research_team.tools import make_tools
+from research_team.tools import describe_reports, make_tools
 
 INSTRUCTIONS = """\
 You answer questions about five industrial automation companies: Siemens, Rockwell Automation, \
@@ -30,7 +30,8 @@ def ask_single_agent(
     question: str, model: BaseChatModel, database_url: str, recorder: BaseCallbackHandler
 ) -> list[BaseMessage]:
     """Return the whole conversation. The last message is the answer."""
-    agent = create_agent(model, make_tools(database_url), system_prompt=INSTRUCTIONS)
+    instructions = f"{INSTRUCTIONS}\n{describe_reports(database_url)}"
+    agent = create_agent(model, make_tools(database_url), system_prompt=instructions)
     result = agent.invoke(
         {"messages": [("user", question)]},
         config={"callbacks": [recorder], "recursion_limit": MAXIMUM_STEPS},

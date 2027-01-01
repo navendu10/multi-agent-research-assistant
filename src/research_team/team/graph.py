@@ -23,6 +23,12 @@ from research_team.team.checks import check_draft
 from research_team.team.formats import Draft, Evidence, Findings, Plan, Problem, Review, Task
 
 MAXIMUM_REWORK_ROUNDS = 2
+EMPTY_DRAFT = Problem(
+    statement_number=0,
+    kind="wording",
+    reason="The draft is empty although there is evidence. Answer the parts it covers, and list "
+    "the rest as missing. Leave the draft empty only if none of the evidence helps.",
+)
 
 
 class TeamState(TypedDict, total=False):
@@ -82,6 +88,8 @@ class ResearchTeam:
             request += f"\n\nProblems to fix:\n{describe_problems(state)}"
 
         plan = self.runner.run("supervisor", request, Plan)
+        for task in plan.tasks:
+            self.log.add_step("supervisor", "task", f"{task.agent}: {task.instruction}")
         self.log.add_step("supervisor", "hand-off", f"{len(plan.tasks)} tasks planned")
         return {
             "tasks": plan.tasks,
@@ -129,7 +137,13 @@ class ResearchTeam:
                 f"\n\nEvidence:\n{to_json(evidence)}"
             )
             problems = self.runner.run("verifier", request, Review).problems
+        elif evidence and not draft.statements and not state.get("failed_checks"):
+            # Ask once more before giving up. A second empty draft is accepted as "not found".
+            problems = [EMPTY_DRAFT]
 
+        for problem in problems:
+            detail = f"statement {problem.statement_number}, {problem.kind}: {problem.reason}"
+            self.log.add_step("verifier", "problem", detail)
         self.log.add_step("verifier", "hand-off", f"{len(problems)} problems found")
         failed_checks = state.get("failed_checks", 0) + (1 if problems else 0)
         return {"problems": problems, "failed_checks": failed_checks}

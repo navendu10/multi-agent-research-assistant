@@ -92,7 +92,7 @@ flowchart LR
 | Part | Technology |
 | --- | --- |
 | Agents | Python, [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and LangChain |
-| Models | [Amazon Bedrock](https://aws.amazon.com/bedrock/), or stored sample responses |
+| Models | [Google Gemini](https://ai.google.dev/gemini-api/docs), [Amazon Bedrock](https://aws.amazon.com/bedrock/), or stored sample responses |
 | Database | PostgreSQL with [pgvector](https://github.com/pgvector/pgvector), in Docker |
 | Quality checks | pytest, Ruff, Gitleaks and GitHub Actions |
 
@@ -126,7 +126,7 @@ You should see:
 
 ```
 OK      Database: 5 companies loaded
-OK      Model: sample responses in use; Amazon Bedrock was not called
+OK      Model: sample responses in use; no real model was called
 ```
 
 If port 5433 is already in use, copy `.env.example` to `.env` and set `DB_PORT`.
@@ -171,18 +171,31 @@ uv run research-team resume RUN_ID
 uv run research-team ask "How fast did automation revenue grow at Siemens and ABB in their latest fiscal year?"
 ```
 
-Without Amazon Bedrock, only these two questions have an answer. The tools, checks and saving really run, but the agents' replies were written by hand, so a changed plan comes back the same.
+Without a real model, only these two questions have an answer. The tools, checks and saving really run, but the agents' replies were written by hand, so a changed plan comes back the same.
 
-With Bedrock, add `--no-skills` to run the team without its skills.
+With a real model, add `--no-skills` to run the team without its skills.
 
-### Use Amazon Bedrock
+### Use a real model
+
+Choose one provider. In both cases, copy `.env.example` to `.env` first.
+
+**Google Gemini (recommended)**
+
+1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
+2. In `.env`, set `MODEL_MODE=gemini` and `GOOGLE_API_KEY`.
+3. Run `uv run research-team setup` again. It sends one short message to the model.
+
+The free tier allows few requests. The app spaces them out, at 10 a minute unless you change `GEMINI_REQUESTS_PER_MINUTE`. If the limit is still reached, the run is saved and can be resumed. Google may use what you send on the free tier to improve its products, so send only public information.
+
+**Amazon Bedrock**
 
 1. Sign in to AWS on your machine with `aws login`, or with `aws configure sso` if your organization uses single sign-on.
-2. Copy `.env.example` to `.env`, then set `MODEL_MODE=bedrock`, `BEDROCK_MODEL_ID`, `AWS_REGION` and `AWS_PROFILE`.
+2. In `.env`, set `MODEL_MODE=bedrock`, `BEDROCK_MODEL_ID`, `AWS_REGION` and `AWS_PROFILE`.
 3. Run `uv run research-team setup` again. It sends one short message to the model, which AWS charges for.
-4. To see costs in the trace, set `INPUT_TOKEN_PRICE` and `OUTPUT_TOKEN_PRICE` to your model's prices.
 
-Never put AWS keys in this repository or in `.env`.
+To see costs in the trace, set `INPUT_TOKEN_PRICE` and `OUTPUT_TOKEN_PRICE` to your model's prices.
+
+Keep the Gemini key only in `.env`, which Git ignores. Never put AWS keys in this repository or in `.env`.
 
 ## Project structure
 
@@ -231,7 +244,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 - [x] **Rockwell Automation:** add its two reports
 - [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
 - [ ] **MCP servers:** offer the search and figures tools through the Model Context Protocol
-- [ ] **Search by meaning:** add embeddings with Amazon Bedrock and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
+- [ ] **Search by meaning:** add embeddings with Google Gemini and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
 - [ ] **Test questions:** 50 questions with agreed answers, 10 for tuning and 40 for the final test
 - [ ] **Demo:** web page, measured results
 
@@ -239,7 +252,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 - The text of Rockwell's 2025 report comes from a scan-like layer in the PDF, so some words are split and a dollar sign can appear as "S". Its key figures were checked against the page.
 - Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
-- Search matches words. Search by meaning needs Amazon Bedrock and comes later.
+- Search matches words. Search by meaning needs a real model and comes later.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.
 - Answers are for research and are not investment advice.
 

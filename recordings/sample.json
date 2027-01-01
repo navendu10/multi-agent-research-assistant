@@ -239,7 +239,7 @@
           {
             "name": "search_reports",
             "args": {
-              "question": "growth in the automation business recovery in demand discrete automation",
+              "question": "revenue growth in the automation business discrete automation",
               "company": "siemens",
               "report_year": 2026
             }
@@ -254,12 +254,12 @@
               "findings": [
                 {
                   "kind": "quote",
-                  "claim": "Automation growth came from a continued recovery in demand.",
+                  "claim": "Revenue growth in automation came mainly from discrete automation.",
                   "company": "siemens",
                   "fiscal_year": 2026,
                   "report_year": 2026,
                   "page": 9,
-                  "quote": "Growth in the automation business reflected a continued recovery in demand, particularly in the higher-margin discrete automation businesses"
+                  "quote": "revenue growth in the automation business came primarily from the discrete automation businesses"
                 },
                 {
                   "kind": "quote",
@@ -342,7 +342,7 @@
                   ]
                 },
                 {
-                  "text": "The report links this to a continued recovery in demand, particularly in discrete automation, and names electronic design automation (EDA) as a main driver of growth in software.",
+                  "text": "In the automation business, revenue growth came mainly from discrete automation. In software, electronic design automation (EDA) was a main driver.",
                   "evidence_ids": [
                     "T3-1",
                     "T3-2"
