@@ -167,7 +167,7 @@ def check_model(settings: Settings) -> bool:
         return False
 
     if settings.model_mode == "recorded":
-        print("OK      Model: sample responses in use; Amazon Bedrock was not called")
+        print("OK      Model: sample responses in use; no real model was called")
     else:
-        print(f"OK      Model: {settings.bedrock_model_id} replied")
+        print(f"OK      Model: {settings.model_name} replied")
     return True

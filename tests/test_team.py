@@ -3,13 +3,14 @@
 import json
 
 import pytest
+from langchain_core.exceptions import ModelRateLimitError
 
 from research_team.config import PROJECT_FOLDER
 from research_team.models import RecordedChatModel
 from research_team.run_log import RunLog
 from research_team.runs import REFUSED_QUESTION, RunError, continue_team_run, start_team_run
 from research_team.screening import looks_like_injection
-from research_team.tools import REMOVED_PASSAGE, make_tools
+from research_team.tools import REMOVED_PASSAGE, describe_reports, make_tools
 from research_team.trace import describe_run
 
 QUESTION = "What was ABB's automation revenue in fiscal 2025?"
@@ -150,7 +151,38 @@ def test_claims_that_still_fail_after_two_rounds_are_marked(settings, real_figur
     assert run["status"] == "finished with unverified claims"
 
 
-def test_an_empty_draft_becomes_not_found(settings, real_figures):
+def test_an_empty_draft_is_sent_back_once_when_there_is_evidence(settings, real_figures):
+    empty_draft = call("Draft", statements=[])
+
+    team = ScriptedTeam(writer=[[empty_draft], [GOOD_DRAFT]])
+    answer, run = run_to_the_end(settings, team)
+    assert "8,084" in answer
+    assert run["status"] == "verified"
+
+    team = ScriptedTeam(writer=[[empty_draft]])
+    answer, run = run_to_the_end(settings, team)
+    assert answer == "Not found in the reports."
+    assert team.agents_used.count("writer") == 2
+
+
+def test_a_partial_answer_names_what_is_missing(settings, real_figures):
+    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": ["What drove the growth"]}
+    answer, _ = run_to_the_end(settings, ScriptedTeam(writer=[[call("Draft", **draft)]]))
+    assert "8,084" in answer
+    assert "Not found in the reports:\n- What drove the growth" in answer
+
+
+def test_agents_are_told_which_reports_exist(settings, real_figures):
+    assert "- siemens: 2025, 2026\n" in describe_reports(settings.database_url)
+
+    search_reports = make_tools(settings.database_url)[0]
+    result = search_reports.invoke(
+        {"question": "growth", "company": "siemens", "report_year": 2024}
+    )
+    assert result == "There is no 2024 report for siemens. Use: [2025, 2026]"
+
+
+def test_no_evidence_becomes_not_found(settings, real_figures):
     team = ScriptedTeam(
         data_analyst=[[call("Findings", findings=[])]], writer=[[call("Draft", statements=[])]]
     )
@@ -175,6 +207,18 @@ def test_a_stopped_run_resumes_without_repeating_finished_steps(settings, real_f
     progress = continue_team_run(run_id, settings, get_model=team.get_model)
     assert "8,084" in progress.answer
     assert team.agents_used == ["supervisor", "data_analyst", "writer", "verifier"]
+
+
+def test_a_run_can_resume_after_the_models_request_limit(settings, real_figures):
+    team = ScriptedTeam()
+    run_id = start_team_run(QUESTION, settings)
+
+    def reach_the_limit(agent_name):
+        raise ModelRateLimitError("429")
+
+    with pytest.raises(RunError, match="request limit"):
+        continue_team_run(run_id, settings, get_model=reach_the_limit)
+    assert continue_team_run(run_id, settings, get_model=team.get_model).plan is not None
 
 
 def test_a_tool_outside_the_agents_list_is_refused_and_logged(settings, real_figures):
