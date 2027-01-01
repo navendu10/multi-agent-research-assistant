@@ -1,0 +1,92 @@
+"""The checks that code does before the verifier's model is asked."""
+
+import pytest
+
+from research_team.team.checks import check_statement
+from research_team.team.formats import Evidence, Statement
+
+
+def figure(id, year, value, report_year=2025, page=40):
+    return Evidence(
+        id=id,
+        kind="figure",
+        claim="Automation revenue",
+        company="abb",
+        fiscal_year=year,
+        report_year=report_year,
+        page=page,
+        value=value,
+        unit="USD million",
+    )
+
+
+def growth(old, new, result):
+    return Evidence(
+        id="growth",
+        kind="calculation",
+        claim="Growth",
+        company="abb",
+        fiscal_year=2025,
+        value=result,
+        unit="percent",
+        calculation={"calculation": "percent_change", "first": old, "second": new},
+    )
+
+
+def quote(text, page=41):
+    return Evidence(
+        id="quote",
+        kind="quote",
+        claim="Service grew",
+        company="abb",
+        fiscal_year=2025,
+        report_year=2025,
+        page=page,
+        quote=text,
+    )
+
+
+NEW = figure("new", 2025, 8084)
+OLD = figure("old", 2024, 7692)
+OLD_FROM_EARLIER_REPORT = figure("old", 2024, 6756, report_year=2024, page=41)
+REAL_QUOTE = "positive developments in the service business"
+
+
+@pytest.mark.parametrize(
+    ("text", "cited_id", "evidence", "expected_reason"),
+    [
+        ("Revenue was 8,084 million.", "new", [NEW], None),
+        ("Revenue was 8,184 million.", "new", [NEW], "Not in the cited evidence: 8,184"),
+        ("Revenue was high.", "missing", [NEW], "does not exist"),
+        ("Revenue rose.", "new", [figure("new", 2025, 9999)], "does not match"),
+        ("Revenue rose.", "new", [figure("new", 2025, 8084, page=7)], "does not match"),
+        ("It grew 5.1%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
+        ("It grew 5%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
+        ("It grew.", "growth", [NEW, OLD, growth(7692, 8084, 6.1)], "is not the result"),
+        # ABB restated 2024, so growth from the earlier report's figure would be wrong.
+        (
+            "It grew 19.7%.",
+            "growth",
+            [NEW, OLD_FROM_EARLIER_REPORT, growth(6756, 8084, 19.7)],
+            "figures from one report",
+        ),
+        ("Service helped.", "quote", [quote(REAL_QUOTE)], None),
+        ("Service helped.", "quote", [quote(REAL_QUOTE, page=9)], "not on page 9"),
+        ("Service helped.", "quote", [quote("service was the main driver")], "not on page 41"),
+    ],
+)
+def test_check_statement(settings, real_figures, text, cited_id, evidence, expected_reason):
+    statement = Statement(text=text, evidence_ids=[cited_id])
+    evidence_by_id = {item.id: item for item in evidence}
+
+    problem = check_statement(statement, evidence_by_id, settings.database_url)
+
+    if expected_reason is None:
+        assert problem is None
+    else:
+        assert expected_reason in problem[1]
+
+
+def test_a_statement_without_evidence_is_rejected(settings):
+    statement = Statement(text="ABB is the best.", evidence_ids=[])
+    assert check_statement(statement, {}, settings.database_url) is not None

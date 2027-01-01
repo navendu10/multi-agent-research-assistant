@@ -47,3 +47,40 @@ INSERT INTO companies (id, name, currency, year_end_month) VALUES
     ('schneider', 'Schneider Electric', 'EUR', 12),
     ('emerson', 'Emerson', 'USD', 9)
 ON CONFLICT (id) DO NOTHING;
+
+-- One row for each question asked, with the versions needed to explain its answer later.
+CREATE TABLE IF NOT EXISTS runs (
+    id                    text PRIMARY KEY,
+    question              text NOT NULL,
+    version               text NOT NULL CHECK (version IN ('single_agent', 'team')),
+    model                 text NOT NULL,
+    instructions_version  text NOT NULL,
+    skills                text NOT NULL,
+    status                text NOT NULL DEFAULT 'started',
+    answer                text,
+    started_at            timestamptz NOT NULL DEFAULT now()
+);
+
+-- Everything that happened in a run, in order. This is what "research-team trace" shows.
+CREATE TABLE IF NOT EXISTS run_steps (
+    id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id         text NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    agent          text NOT NULL,
+    kind           text NOT NULL,
+    detail         text NOT NULL,
+    input_tokens   integer NOT NULL DEFAULT 0,
+    output_tokens  integer NOT NULL DEFAULT 0,
+    seconds        real NOT NULL DEFAULT 0,
+    happened_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS run_steps_run_id ON run_steps (run_id);
+
+-- Who approved, changed or rejected each plan.
+CREATE TABLE IF NOT EXISTS approvals (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    run_id       text NOT NULL REFERENCES runs (id) ON DELETE CASCADE,
+    decision     text NOT NULL CHECK (decision IN ('approve', 'change', 'reject')),
+    comment      text NOT NULL,
+    decided_by   text NOT NULL,
+    decided_at   timestamptz NOT NULL DEFAULT now()
+);

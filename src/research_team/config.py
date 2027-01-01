@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     aws_region: str | None = None
     aws_profile: str | None = None
 
+    # A run stops when it has used this many tokens, to limit what one question can cost.
+    max_tokens_per_run: int = 200_000
+
+    # The model's price in US dollars for one million tokens. Used only to show the cost of a run.
+    input_token_price: float | None = None
+    output_token_price: float | None = None
+
     db_port: int = 5433
     db_name: str = "research"
 

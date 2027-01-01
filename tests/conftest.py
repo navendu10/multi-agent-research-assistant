@@ -1,16 +1,19 @@
+import csv
+
 import psycopg
 import pytest
 
-from research_team.config import Settings
+from research_team.config import PROJECT_FOLDER, Settings
 from research_team.db import create_tables
+from research_team.loading import save_report
 
 
 @pytest.fixture(autouse=True)
 def clean_settings(monkeypatch, tmp_path):
     """Keep a developer's own .env, AWS settings, reports and database out of the tests."""
     monkeypatch.chdir(tmp_path)
-    for name in ("MODEL_MODE", "BEDROCK_MODEL_ID", "AWS_REGION", "AWS_PROFILE"):
-        monkeypatch.delenv(name, raising=False)
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
     monkeypatch.setenv("DB_NAME", "research_test")
     monkeypatch.setenv("REPORTS_FOLDER", str(tmp_path))
 
@@ -28,3 +31,32 @@ def settings():
         connection.execute("CREATE DATABASE research_test")
     create_tables(settings.database_url)
     return settings
+
+
+# The sentences that the sample answer quotes, by company, report year and page.
+QUOTED_PAGES = {
+    ("siemens", "2026", 9): (
+        "Growth in the automation business reflected a continued recovery in demand,\n"
+        "particularly in the higher-margin discrete automation businesses. "
+        "The EDA business was a main driver of revenue growth in the software business."
+    ),
+    ("abb", "2025", 41): (
+        "Revenues increased in all divisions except the Machine Automation division, reflecting "
+        "strong execution of the order backlog, as well as positive developments in the service "
+        "business, led by the Marine & Ports and Energy Industries divisions."
+    ),
+}
+
+
+@pytest.fixture
+def real_figures(settings):
+    """Load the real figures and the few pages the sample needs, so no test needs a download."""
+    with (PROJECT_FOLDER / "sources" / "reports.csv").open(encoding="utf-8") as file:
+        reports = list(csv.DictReader(file))
+    with (PROJECT_FOLDER / "sources" / "figures.csv").open(encoding="utf-8") as file:
+        figures = list(csv.DictReader(file))
+    for report in reports:
+        key = (report["company_id"], report["fiscal_year"])
+        pages = [QUOTED_PAGES.get((*key, number), "") for number in range(1, 42)]
+        report_figures = [f for f in figures if (f["company_id"], f["report_year"]) == key]
+        save_report(settings.database_url, report, pages, report_figures)

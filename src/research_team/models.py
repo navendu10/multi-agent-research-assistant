@@ -17,8 +17,8 @@ from research_team.config import PROJECT_FOLDER, Settings
 SAMPLE_RESPONSES = PROJECT_FOLDER / "recordings" / "sample.json"
 
 
-def get_chat_model(settings: Settings) -> BaseChatModel:
-    """Return the model chosen by MODEL_MODE."""
+def get_chat_model(settings: Settings, agent_name: str = "single_agent") -> BaseChatModel:
+    """Return the model chosen by MODEL_MODE. Only the sample responses differ by agent."""
     if settings.model_mode == "bedrock":
         return ChatBedrockConverse(
             model=settings.bedrock_model_id,
@@ -26,8 +26,8 @@ def get_chat_model(settings: Settings) -> BaseChatModel:
             credentials_profile_name=settings.aws_profile,
         )
 
-    replies = json.loads(SAMPLE_RESPONSES.read_text(encoding="utf-8"))
-    return RecordedChatModel(replies=replies)
+    all_replies = json.loads(SAMPLE_RESPONSES.read_text(encoding="utf-8"))
+    return RecordedChatModel(replies=all_replies[agent_name])
 
 
 class MissingRecording(LookupError):
@@ -41,7 +41,7 @@ class RecordedChatModel(BaseChatModel):
     made-up reply could be mistaken for a real answer.
     """
 
-    # Maps each question to its stored replies, in order. A reply is either
+    # Maps the first line of each request to its stored replies, in order. A reply is either
     # {"text": "..."} or {"tool_calls": [{"name": "...", "args": {...}}]}.
     replies: dict[str, list[dict[str, Any]]]
 
@@ -56,7 +56,8 @@ class RecordedChatModel(BaseChatModel):
 
     def _generate(self, messages: list[BaseMessage], *args: Any, **kwargs: Any) -> ChatResult:
         """LangChain calls this method each time it needs the model's next reply."""
-        question = next(m.text for m in messages if isinstance(m, HumanMessage))
+        request = next(m.text for m in messages if isinstance(m, HumanMessage))
+        question = request.splitlines()[0]
         replies_so_far = sum(isinstance(m, AIMessage) for m in messages)
 
         stored_replies = self.replies.get(question, [])

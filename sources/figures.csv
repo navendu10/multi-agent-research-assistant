@@ -35,6 +35,18 @@ schneider,2025,2025,automation_revenue,Industrial Automation revenue,7022,554
 schneider,2025,2024,automation_revenue,Industrial Automation revenue,7022,554
 schneider,2025,2025,automation_profit,Industrial Automation adjusted EBITA,994,554
 schneider,2025,2024,automation_profit,Industrial Automation adjusted EBITA,1041,554
+rockwell,2025,2025,group_revenue,Total sales,8342,21
+rockwell,2025,2024,group_revenue,Total sales,8264,21
+rockwell,2025,2025,automation_revenue,Total sales (whole company),8342,21
+rockwell,2025,2024,automation_revenue,Total sales (whole company),8264,21
+rockwell,2025,2025,automation_profit,Total segment operating earnings,1703,21
+rockwell,2025,2024,automation_profit,Total segment operating earnings,1595,21
+rockwell,2026,2026,group_revenue,Total sales,8989,24
+rockwell,2026,2025,group_revenue,Total sales,8342,24
+rockwell,2026,2026,automation_revenue,Total sales (whole company),8989,24
+rockwell,2026,2025,automation_revenue,Total sales (whole company),8342,24
+rockwell,2026,2026,automation_profit,Total segment operating earnings,2103,77
+rockwell,2026,2025,automation_profit,Total segment operating earnings,1703,78
 emerson,2025,2025,group_revenue,Net sales,18016,37
 emerson,2025,2024,group_revenue,Net sales,17492,37
 emerson,2025,2025,automation_revenue,Net sales (whole company),18016,37

@@ -4,7 +4,13 @@ import pytest
 from reportlab.pdfgen.canvas import Canvas
 
 from research_team import loading
-from research_team.loading import LoadingError, check_figures, load_all_reports, read_pages
+from research_team.loading import (
+    LoadingError,
+    check_figures,
+    load_all_reports,
+    read_pages,
+    remove_unreadable_copy,
+)
 from research_team.tools import find_figures, find_passages
 
 REPORTS_HEADER = "company_id,fiscal_year,title,url,sha256\n"
@@ -51,6 +57,7 @@ def test_loads_a_report_with_the_right_pages_and_can_run_twice(settings, small_r
             "value_millions": 8084.0,
             "currency": "USD",
             "report": "ABB test report",
+            "report_year": 2025,
             "page": 2,
         }
     ]
@@ -86,3 +93,13 @@ def test_no_line_is_cut_or_lost_when_a_page_is_split():
     passages = loading.split_into_passages("\n".join(lines))
     assert len(passages) > 1
     assert "\n".join(passages).splitlines() == lines
+
+
+def test_a_garbled_copy_of_the_page_is_removed():
+    garbled_copy = "\n".join(["\x02\x03\x04 $ 8/0"] * 5)
+    assert remove_unreadable_copy(f"Total sales 8,342\n{garbled_copy}") == "Total sales 8,342"
+
+
+def test_a_page_with_a_few_odd_symbols_is_kept_whole():
+    page = "First point\n\uf06e\nSecond point"
+    assert remove_unreadable_copy(page) == page

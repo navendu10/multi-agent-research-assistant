@@ -1,0 +1,188 @@
+"""The path a question takes through the team.
+
+    plan -> approve -> research (tasks in parallel) -> write -> verify -> finish
+      ^                                                 ^          |
+      |                                                 +--wording-+
+      +-------------------- evidence missing ----------------------+
+
+LangGraph saves the state after every step, so a stopped run can continue where it was.
+"""
+
+import json
+import operator
+from typing import Annotated, TypedDict
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Send, interrupt
+
+from research_team.team.agents import AgentRunner
+from research_team.team.answer import NOT_FOUND, write_answer
+from research_team.team.checks import check_draft
+from research_team.team.formats import Draft, Evidence, Findings, Plan, Problem, Review, Task
+
+MAXIMUM_REWORK_ROUNDS = 2
+
+
+class TeamState(TypedDict, total=False):
+    """What the agents share. Each step returns only the parts it changes."""
+
+    question: str
+    tasks: list[Task]
+    tasks_planned: int  # In all rounds. Used to give every task its own number.
+    decision: str  # approve, change or reject
+    requested_change: str
+    evidence: Annotated[list[Evidence], operator.add]  # New evidence is added to the old.
+    draft: Draft
+    problems: list[Problem]
+    failed_checks: int
+    answer: str
+
+
+class ResearchRequest(TypedDict):
+    """What one research task receives."""
+
+    task_number: int
+    task: Task
+
+
+class ResearchTeam:
+    def __init__(self, runner: AgentRunner) -> None:
+        self.runner = runner
+        self.log = runner.log
+
+    def build(self, checkpointer: BaseCheckpointSaver) -> CompiledStateGraph:
+        graph = StateGraph(TeamState)
+        graph.add_node("plan", self.plan)
+        graph.add_node("approve", self.approve)
+        graph.add_node("research", self.research)
+        graph.add_node("write", self.write)
+        graph.add_node("verify", self.verify)
+        graph.add_node("finish", self.finish)
+
+        graph.add_edge(START, "plan")
+        graph.add_conditional_edges("plan", self.after_plan, ["approve", "research"])
+        graph.add_conditional_edges("approve", self.after_approval, ["plan", "research", "finish"])
+        graph.add_edge("research", "write")
+        graph.add_edge("write", "verify")
+        graph.add_conditional_edges("verify", self.after_verify, ["plan", "write", "finish"])
+        graph.add_edge("finish", END)
+        return graph.compile(checkpointer=checkpointer)
+
+    # The steps
+
+    def plan(self, state: TeamState) -> TeamState:
+        request = state["question"]
+        if state.get("requested_change"):
+            request += f"\n\nYour earlier plan:\n{to_json(state['tasks'])}"
+            request += f"\n\nThe user wants this change: {state['requested_change']}"
+        if state.get("problems"):
+            request += f"\n\nEvidence so far:\n{to_json(state.get('evidence', []))}"
+            request += f"\n\nProblems to fix:\n{describe_problems(state)}"
+
+        plan = self.runner.run("supervisor", request, Plan)
+        self.log.add_step("supervisor", "hand-off", f"{len(plan.tasks)} tasks planned")
+        return {
+            "tasks": plan.tasks,
+            "tasks_planned": state.get("tasks_planned", 0) + len(plan.tasks),
+        }
+
+    def approve(self, state: TeamState) -> TeamState:
+        """Stop until a person decides. interrupt() returns that decision."""
+        answer = interrupt([task.model_dump() for task in state["tasks"]])
+        self.log.add_approval(answer["decision"], answer["comment"], answer["decided_by"])
+        return {"decision": answer["decision"], "requested_change": answer["comment"]}
+
+    def research(self, request: ResearchRequest) -> TeamState:
+        task = request["task"]
+        text = f"{task.instruction}\n\nExpected output: {task.expected_output}"
+        findings = self.runner.run(task.agent, text, Findings).findings
+
+        evidence = [
+            Evidence(id=f"T{request['task_number']}-{number}", **finding.model_dump())
+            for number, finding in enumerate(findings, start=1)
+        ]
+        self.log.add_step(
+            task.agent, "hand-off", f"task {request['task_number']}: {len(evidence)} findings"
+        )
+        return {"evidence": evidence}
+
+    def write(self, state: TeamState) -> TeamState:
+        request = f"{state['question']}\n\nEvidence:\n{to_json(state['evidence'])}"
+        if state.get("problems"):
+            request += f"\n\nYour earlier draft:\n{state['draft'].model_dump_json()}"
+            request += f"\n\nProblems to fix:\n{describe_problems(state)}"
+
+        draft = self.runner.run("writer", request, Draft)
+        self.log.add_step("writer", "hand-off", f"{len(draft.statements)} statements drafted")
+        return {"draft": draft}
+
+    def verify(self, state: TeamState) -> TeamState:
+        draft, evidence = state["draft"], state["evidence"]
+
+        # Code checks come first. If they fail, there is no need to pay for a model.
+        problems = check_draft(draft, evidence, self.runner.settings.database_url)
+        if draft.statements and not problems:
+            request = (
+                f"{state['question']}\n\nStatements:\n{draft.model_dump_json()}"
+                f"\n\nEvidence:\n{to_json(evidence)}"
+            )
+            problems = self.runner.run("verifier", request, Review).problems
+
+        self.log.add_step("verifier", "hand-off", f"{len(problems)} problems found")
+        failed_checks = state.get("failed_checks", 0) + (1 if problems else 0)
+        return {"problems": problems, "failed_checks": failed_checks}
+
+    def finish(self, state: TeamState) -> TeamState:
+        if state["decision"] == "reject":
+            answer = "Stopped: the plan was rejected."
+            self.log.finish("rejected", answer)
+            return {"answer": answer}
+
+        answer = write_answer(state["draft"], state["evidence"], state["problems"])
+        if answer == NOT_FOUND:
+            status = "not found"
+        else:
+            status = "finished with unverified claims" if state["problems"] else "verified"
+        self.log.finish(status, answer)
+        return {"answer": answer}
+
+    # The choices between steps
+
+    def after_plan(self, state: TeamState) -> str | list[Send]:
+        # A person approves the first plan. Fixing problems needs no second approval.
+        if state.get("problems"):
+            return start_research(state)
+        return "approve"
+
+    def after_approval(self, state: TeamState) -> str | list[Send]:
+        if state["decision"] == "approve":
+            return start_research(state)
+        return "plan" if state["decision"] == "change" else "finish"
+
+    def after_verify(self, state: TeamState) -> str:
+        if not state["problems"] or state["failed_checks"] > MAXIMUM_REWORK_ROUNDS:
+            return "finish"
+        if any(problem.kind == "evidence" for problem in state["problems"]):
+            return "plan"
+        return "write"
+
+
+def start_research(state: TeamState) -> list[Send]:
+    """Start one "research" step for each task. LangGraph runs them at the same time."""
+    first_number = state["tasks_planned"] - len(state["tasks"]) + 1
+    return [
+        Send("research", ResearchRequest(task_number=number, task=task))
+        for number, task in enumerate(state["tasks"], start=first_number)
+    ]
+
+
+def describe_problems(state: TeamState) -> str:
+    return "\n".join(
+        f"- Statement {problem.statement_number}: {problem.reason}" for problem in state["problems"]
+    )
+
+
+def to_json(items: list) -> str:
+    return json.dumps([item.model_dump(exclude_none=True) for item in items], ensure_ascii=False)
