@@ -26,9 +26,9 @@ def make_tools(database_url: str) -> list[BaseTool]:
     @tool
     def search_reports(question: str, company: Company, report_year: int) -> list[dict]:
         """Search the text of one annual report. Use it for explanations, such as what drove a
-        result. report_year is the fiscal year the report is about. The search matches words, so use a few
-        that the report itself would use, such as "automation business revenue growth demand", and
-        not "reasons" or "fiscal year". Each result has a page."""
+        result. report_year is the fiscal year the report is about. Each result has a page.
+        The search matches words. Use a few that the report itself would use, such as "automation
+        business revenue growth demand", and not "reasons" or "fiscal year"."""
         years = get_report_years(database_url).get(company, [])
         if report_year not in years:
             raise ToolException(f"There is no {report_year} report for {company}. Use: {years}")
