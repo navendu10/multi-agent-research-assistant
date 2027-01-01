@@ -12,7 +12,7 @@ def test_setup_loads_the_five_companies_and_can_run_twice(settings, capsys):
         "Schneider Electric",
         "Siemens",
     ]
-    assert "Amazon Bedrock was not called" in capsys.readouterr().out
+    assert "no real model was called" in capsys.readouterr().out
 
 
 def test_setup_reports_a_database_that_is_not_running(monkeypatch, capsys):

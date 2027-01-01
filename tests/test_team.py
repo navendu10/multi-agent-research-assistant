@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from langchain_core.exceptions import ModelRateLimitError
 
 from research_team.config import PROJECT_FOLDER
 from research_team.models import RecordedChatModel
@@ -175,6 +176,18 @@ def test_a_stopped_run_resumes_without_repeating_finished_steps(settings, real_f
     progress = continue_team_run(run_id, settings, get_model=team.get_model)
     assert "8,084" in progress.answer
     assert team.agents_used == ["supervisor", "data_analyst", "writer", "verifier"]
+
+
+def test_a_run_can_resume_after_the_models_request_limit(settings, real_figures):
+    team = ScriptedTeam()
+    run_id = start_team_run(QUESTION, settings)
+
+    def reach_the_limit(agent_name):
+        raise ModelRateLimitError("429")
+
+    with pytest.raises(RunError, match="request limit"):
+        continue_team_run(run_id, settings, get_model=reach_the_limit)
+    assert continue_team_run(run_id, settings, get_model=team.get_model).plan is not None
 
 
 def test_a_tool_outside_the_agents_list_is_refused_and_logged(settings, real_figures):

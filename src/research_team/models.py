@@ -5,12 +5,15 @@ changed in the settings without touching any agent.
 """
 
 import json
+from functools import cache
 from typing import Any
 
 from langchain_aws import ChatBedrockConverse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.rate_limiters import InMemoryRateLimiter
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 from research_team.config import PROJECT_FOLDER, Settings
 
@@ -26,8 +29,22 @@ def get_chat_model(settings: Settings, agent_name: str = "single_agent") -> Base
             credentials_profile_name=settings.aws_profile,
         )
 
+    if settings.model_mode == "gemini":
+        # If Google still answers "too many requests", LangChain waits and tries again.
+        return ChatGoogleGenerativeAI(
+            model=settings.gemini_model_id,
+            api_key=settings.google_api_key,
+            rate_limiter=get_rate_limiter(settings.gemini_requests_per_minute),
+        )
+
     all_replies = json.loads(SAMPLE_RESPONSES.read_text(encoding="utf-8"))
     return RecordedChatModel(replies=all_replies[agent_name])
+
+
+@cache
+def get_rate_limiter(requests_per_minute: int) -> InMemoryRateLimiter:
+    """Space out the requests. All agents share one limiter, because they share one limit."""
+    return InMemoryRateLimiter(requests_per_second=requests_per_minute / 60)
 
 
 class MissingRecording(LookupError):
@@ -63,7 +80,8 @@ class RecordedChatModel(BaseChatModel):
         stored_replies = self.replies.get(question, [])
         if replies_so_far >= len(stored_replies):
             raise MissingRecording(
-                f"No sample response for: {question!r}. Set MODEL_MODE=bedrock to ask anything."
+                f"No sample response for: {question!r}. "
+                "To ask anything, use a real model (see README)."
             )
 
         stored = stored_replies[replies_so_far]
