@@ -179,7 +179,7 @@ With a real model, add `--no-skills` to run the team without its skills.
 
 Choose one provider. In both cases, copy `.env.example` to `.env` first.
 
-**Google Gemini**
+**Google Gemini (recommended)**
 
 1. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey).
 2. In `.env`, set `MODEL_MODE=gemini` and `GOOGLE_API_KEY`.
@@ -244,7 +244,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 - [x] **Rockwell Automation:** add its two reports
 - [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
 - [ ] **MCP servers:** offer the search and figures tools through the Model Context Protocol
-- [ ] **Search by meaning:** add embeddings with Amazon Bedrock and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
+- [ ] **Search by meaning:** add embeddings with Google Gemini and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
 - [ ] **Test questions:** 50 questions with agreed answers, 10 for tuning and 40 for the final test
 - [ ] **Demo:** web page, measured results
 
@@ -252,7 +252,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 - The text of Rockwell's 2025 report comes from a scan-like layer in the PDF, so some words are split and a dollar sign can appear as "S". Its key figures were checked against the page.
 - Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
-- Search matches words. Search by meaning needs Amazon Bedrock and comes later.
+- Search matches words. Search by meaning needs a real model and comes later.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.
 - Answers are for research and are not investment advice.
 
