@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from research_team.config import Settings
 from research_team.run_log import AgentRecorder, RunLog
 from research_team.skills import get_skill, make_skill_tool
-from research_team.tools import make_tools
+from research_team.tools import describe_reports, make_tools
 
 SHARED_RULES = """\
 You are one agent in a team that answers questions about industrial automation companies: \
@@ -29,13 +29,14 @@ You are the supervisor. Split the question into the fewest tasks that fully answ
 - Give the data_analyst every number and calculation, and the document_researcher every reason.
 - Tasks run at the same time, so no task may depend on another. Keep a calculation in the same \
 task as the figures it needs.
-- Name the company and the fiscal year in each task.
+- Name the company and the fiscal year in each task. Use the list of reports below, and never \
+assume a year that is not in it.
 - If you are told about problems, plan only the research that would fix them.
 """,
     "document_researcher": """\
 You are the document researcher. Find what your task asks for with search_reports.
 - Return each fact as a "quote" finding with the exact words, report year and page.
-- Try different search words before you give up. If the report does not say, return no findings.
+- Try at most three searches for each fact. If the report does not say, leave that fact out.
 """,
     "data_analyst": """\
 You are the data analyst. Find the numbers your task asks for.
@@ -51,7 +52,8 @@ You are the writer. Answer the question using only the evidence you are given.
 - Write each number as it appears in the evidence, such as 19,677 million, not 19.7 billion.
 - When you give growth, also cite the figures for both years.
 - Mention different currencies, year ends or definitions of automation when companies are compared.
-- If the evidence does not answer the question, return no statements.
+- If the evidence answers only part of the question, answer that part, and list the rest as missing.
+- Return no statements only if none of the evidence helps.
 - If you are told about problems, fix them and keep the statements that were fine.
 """,
     "verifier": """\
@@ -67,6 +69,9 @@ TOOLS_FOR_AGENT = {
     "writer": [],
     "verifier": [],
 }
+
+# These agents choose which year to look at, so they are told which reports exist.
+AGENTS_THAT_NEED_THE_REPORT_LIST = ["supervisor", "document_researcher", "data_analyst"]
 
 # Stops a confused agent from working forever. Each tool round uses two steps.
 MAXIMUM_STEPS = 24
@@ -86,6 +91,8 @@ class AgentRunner:
     ) -> Output:
         """Give the agent a request, and return its result in the output format."""
         instructions = f"{SHARED_RULES}\n{INSTRUCTIONS[agent_name]}"
+        if agent_name in AGENTS_THAT_NEED_THE_REPORT_LIST:
+            instructions += f"\n{describe_reports(self.settings.database_url)}"
         tools = self.get_tools(agent_name)
 
         skill = get_skill(agent_name) if self.use_skills else None

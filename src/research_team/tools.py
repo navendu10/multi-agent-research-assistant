@@ -9,6 +9,7 @@ import psycopg
 from langchain_core.tools import BaseTool, ToolException, tool
 from psycopg.rows import dict_row
 
+from research_team.db import get_report_years
 from research_team.screening import looks_like_injection
 
 Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
@@ -25,7 +26,13 @@ def make_tools(database_url: str) -> list[BaseTool]:
     @tool
     def search_reports(question: str, company: Company, report_year: int) -> list[dict]:
         """Search the text of one annual report. Use it for explanations, such as what drove a
-        result. report_year is the fiscal year the report is about. Each result has a page."""
+        result. report_year is the fiscal year the report is about. The search matches words, so use a few
+        that the report itself would use, such as "automation business revenue growth demand", and
+        not "reasons" or "fiscal year". Each result has a page."""
+        years = get_report_years(database_url).get(company, [])
+        if report_year not in years:
+            raise ToolException(f"There is no {report_year} report for {company}. Use: {years}")
+
         passages = find_passages(database_url, question, company, report_year)
         for passage in passages:
             if looks_like_injection(passage["text"]):
@@ -39,7 +46,20 @@ def make_tools(database_url: str) -> list[BaseTool]:
         using values from the same report. The label says what the company includes."""
         return find_figures(database_url, company, metric)
 
+    search_reports.handle_tool_error = True
     return [search_reports, get_figures, calculate]
+
+
+def describe_reports(database_url: str) -> str:
+    """Tell an agent which reports exist. Without this, a model guesses the years."""
+    lines = [
+        f"- {company}: {', '.join(str(year) for year in years)}"
+        for company, years in get_report_years(database_url).items()
+    ]
+    return (
+        "These are the only reports, by the fiscal year they cover. A company's latest fiscal"
+        " year is the last one listed for it:\n" + "\n".join(lines) + "\n"
+    )
 
 
 @tool
@@ -63,7 +83,7 @@ def calculate(calculation: Calculation, first: float, second: float) -> float:
     return round((second - first) / abs(first) * 100, 1)
 
 
-# Send the messages above back to the model, so it can correct itself, instead of stopping.
+# Send the error messages back to the model, so it can correct itself, instead of stopping.
 calculate.handle_tool_error = True
 
 

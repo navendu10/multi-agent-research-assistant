@@ -45,6 +45,10 @@ def write_answer(draft: Draft, evidence: list[Evidence], problems: list[Problem]
         if not 1 <= number <= len(draft.statements):
             paragraphs.append(f"NOT VERIFIED: the answer as a whole.\n  Reason: {reason}")
 
+    if draft.missing:
+        missing_parts = "\n".join(f"- {part}" for part in draft.missing)
+        paragraphs.append(f"Not found in the reports:\n{missing_parts}")
+
     source_list = [f"[{number}] {source}" for number, source in enumerate(sources, start=1)]
     return "\n\n".join(paragraphs) + "\n\nSources\n" + "\n".join(source_list)
 

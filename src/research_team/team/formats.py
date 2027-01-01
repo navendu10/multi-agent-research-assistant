@@ -68,13 +68,20 @@ class Statement(BaseModel):
 
 
 class Draft(BaseModel):
-    """The answer, as separate statements. Leave the list empty if there is no evidence."""
+    """The answer, as separate statements."""
 
-    statements: list[Statement]
+    statements: list[Statement] = Field(description="Empty only if none of the evidence helps")
+    missing: list[str] = Field(
+        default=[],
+        description="Parts of the question the evidence does not answer, such as "
+        "'What drove growth at ABB'. Do not add facts here",
+    )
 
 
 class Problem(BaseModel):
-    statement_number: int = Field(description="Which statement is wrong. The first one is 1")
+    statement_number: int = Field(
+        description="Which statement is wrong. The first one is 1. Use 0 for the whole draft"
+    )
     kind: Literal["wording", "evidence"] = Field(
         description="wording: the writer can fix it. evidence: more research is needed"
     )

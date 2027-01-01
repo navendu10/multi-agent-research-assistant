@@ -36,9 +36,9 @@ def settings():
 # The sentences that the sample answer quotes, by company, report year and page.
 QUOTED_PAGES = {
     ("siemens", "2026", 9): (
-        "Growth in the automation business reflected a continued recovery in demand,\n"
-        "particularly in the higher-margin discrete automation businesses. "
-        "The EDA business was a main driver of revenue growth in the software business."
+        "The EDA business was a main driver of revenue growth in the software business, while "
+        "revenue growth in the automation\nbusiness came primarily from the discrete automation "
+        "businesses."
     ),
     ("abb", "2025", 41): (
         "Revenues increased in all divisions except the Machine Automation division, reflecting "
