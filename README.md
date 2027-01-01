@@ -34,7 +34,7 @@ A single AI agent can miss details like these. This project tests whether a team
 | Screens questions and report text for common prompt injection phrases, and caps tokens per run | Ready |
 | Runs two sample questions without an AWS account | Ready |
 | Scans every commit for secrets | Ready |
-| Offers the tools through Model Context Protocol (MCP) servers | Planned |
+| Offers report search and key figures through Model Context Protocol (MCP) servers | Ready |
 | Searches by meaning as well as by keyword, using embeddings | Planned |
 | Web page | Planned |
 
@@ -73,6 +73,7 @@ The main design choices:
 - **Code checks before the model does.** Code confirms that each quote is on its page, each figure is in the checked table, each calculation repeats, and each number in the answer has a source. The verifier's model then judges only the meaning.
 - **Growth must come from one report.** This stops the restatement mistake described above.
 - **Agents hand over fixed fields, not free text.** See [`formats.py`](src/research_team/team/formats.py).
+- **Tools for data run as separate MCP servers.** One searches the reports and one looks up figures. They never receive the model key, and other agents could use them unchanged. The calculator needs no data, so it stays an ordinary function.
 - **Code writes the citations.** The answer cannot cite a page that no agent found.
 - **Every answer can be explained later.** The database keeps who approved the plan, and the versions of the model, instructions and skills.
 
@@ -93,6 +94,7 @@ flowchart LR
 | --- | --- |
 | Agents | Python, [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and LangChain |
 | Models | [Google Gemini](https://ai.google.dev/gemini-api/docs), [Amazon Bedrock](https://aws.amazon.com/bedrock/), or stored sample responses |
+| Tools | Two [MCP](https://modelcontextprotocol.io/) servers, started by the app |
 | Database | PostgreSQL with [pgvector](https://github.com/pgvector/pgvector), in Docker |
 | Quality checks | pytest, Ruff, Gitleaks and GitHub Actions |
 
@@ -212,7 +214,11 @@ src/research_team/
     checks.py       The checks done in code
     answer.py       Writes the final answer with its citations
   single_agent.py   The single agent and its instructions
-  tools.py          The three tools: search, figures and calculator
+  servers/
+    documents.py    The MCP server that searches the reports
+    figures.py      The MCP server that looks up key figures
+    connection.py   Starts the servers and hands their tools to the agents
+  tools.py          What the tools do: search, figures and calculator
   skills.py         Loads the skills
   screening.py      Looks for prompt injection
   run_log.py        Records steps, tokens, time and approvals
@@ -243,7 +249,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 - [x] **Foundation:** report loading, search, figures table, single-agent baseline
 - [x] **Rockwell Automation:** add its two reports
 - [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
-- [ ] **MCP servers:** offer the search and figures tools through the Model Context Protocol
+- [x] **MCP servers:** offer the search and figures tools through the Model Context Protocol
 - [ ] **Search by meaning:** add embeddings with Google Gemini and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
 - [ ] **Test questions:** 50 questions with agreed answers, 10 for tuning and 40 for the final test
 - [ ] **Demo:** web page, measured results

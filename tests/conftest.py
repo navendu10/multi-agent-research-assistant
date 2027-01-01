@@ -1,11 +1,14 @@
 import csv
+from contextlib import nullcontext
 
 import psycopg
 import pytest
 
+from research_team import runs
 from research_team.config import PROJECT_FOLDER, Settings
 from research_team.db import create_tables
 from research_team.loading import save_report
+from research_team.servers.connection import open_server_tools
 
 
 @pytest.fixture(autouse=True)
@@ -18,12 +21,20 @@ def clean_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("REPORTS_FOLDER", str(tmp_path))
 
 
+@pytest.fixture(scope="session")
+def server_tools():
+    """Start the MCP servers once for all tests, because starting them takes a second or two."""
+    with open_server_tools(Settings(db_name="research_test").database_url) as tools:
+        yield tools
+
+
 @pytest.fixture
-def settings():
+def settings(server_tools, monkeypatch):
     """Settings that point to a new, empty test database.
 
     The database must be running: docker compose up -d --wait
     """
+    monkeypatch.setattr(runs, "open_server_tools", lambda database_url: nullcontext(server_tools))
     settings = Settings()
     main_database = Settings(db_name="research").database_url
     with psycopg.connect(main_database, autocommit=True) as connection:

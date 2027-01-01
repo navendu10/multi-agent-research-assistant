@@ -18,11 +18,12 @@ from research_team.config import Settings
 from research_team.models import get_chat_model
 from research_team.run_log import AgentRecorder, RunLog, TokenLimitReached
 from research_team.screening import looks_like_injection
+from research_team.servers.connection import open_server_tools
 from research_team.skills import SKILL_FOR_AGENT, get_skill
 from research_team.team import formats
 from research_team.team.agents import AgentRunner, get_instructions_version
 from research_team.team.graph import ResearchTeam
-from research_team.tools import make_tools
+from research_team.tools import calculate
 
 REFUSED_QUESTION = "Refused: the question looks like an attempt to change the agents' instructions."
 
@@ -57,12 +58,14 @@ def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
         log.finish("refused", REFUSED_QUESTION)
         return log.run_id, REFUSED_QUESTION
 
-    tools = {tool.name for tool in make_tools(settings.database_url)}
-    recorder = AgentRecorder(log, "single_agent", tools, settings.max_tokens_per_run)
     try:
-        messages = single_agent.ask_single_agent(
-            question, get_chat_model(settings), settings.database_url, recorder
-        )
+        with open_server_tools(settings.database_url) as server_tools:
+            tools = [*server_tools, calculate]
+            tool_names = {tool.name for tool in tools}
+            recorder = AgentRecorder(log, "single_agent", tool_names, settings.max_tokens_per_run)
+            messages = single_agent.ask_single_agent(
+                question, get_chat_model(settings), tools, settings.database_url, recorder
+            )
     except Exception as error:
         log.finish("stopped", f"Stopped: {error}")
         raise
@@ -110,13 +113,14 @@ def continue_team_run(
             label = name.replace("_", " ")
             raise RunError(f"The {label} changed since this run started. Ask the question again.")
 
-    runner = AgentRunner(
-        settings=settings,
-        log=log,
-        get_model=get_model or (lambda agent_name: get_chat_model(settings, agent_name)),
-        use_skills=use_skills,
-    )
-    with open_graph(settings, runner) as graph:
+    get_model = get_model or (lambda agent_name: get_chat_model(settings, agent_name))
+    with (
+        open_server_tools(settings.database_url) as server_tools,
+        open_graph(
+            settings,
+            AgentRunner(settings, log, get_model, use_skills, [*server_tools, calculate]),
+        ) as graph,
+    ):
         config = {"configurable": {"thread_id": run_id}}
         saved = graph.get_state(config)
 
