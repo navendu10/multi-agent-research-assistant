@@ -2,6 +2,7 @@
 
 import pytest
 
+from research_team.team.answer import describe_source
 from research_team.team.checks import check_statement, is_task_answered, read_surrounding_text
 from research_team.team.formats import Evidence, Statement
 
@@ -75,6 +76,8 @@ REAL_QUOTE = (
         ("Revenue was high.", "missing", [NEW], "does not exist"),
         ("Revenue rose.", "new", [figure("new", 2025, 9999)], "is not a figure"),
         ("Revenue rose.", "new", [figure("new", 2025, 8084, page=7)], "is on page 40"),
+        ("The 2025 report says 8,084.", "new", [NEW], None),
+        ("The 2024 report says 8,084.", "new", [NEW], "Not in the cited evidence: 2024"),
         ("It rose from 7,692.", "new", [NEW, OLD], "7,692 (it is in old)"),
         ("The margin was 14.0%.", "margin", [NEW, PROFIT, MARGIN], None),
         ("It grew 5.1%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
@@ -165,3 +168,11 @@ def test_later_research_can_answer_an_earlier_task():
     assert not is_answered(1, "T2-1")
     assert is_answered(1, "T3-1")
     assert not is_answered(2, "T3-1")  # A quote does not replace a figure.
+
+
+def test_a_quote_cannot_carry_numbers_that_nothing_checks():
+    made_up = {"calculation": "add", "first": 12345, "second": 5}
+    item = Evidence(**quote(REAL_QUOTE).model_dump() | {"value": 999, "calculation": made_up})
+    assert item.value is None
+    assert item.calculation is None
+    assert describe_source(item, [item]) == "ABB, 2025 report, page 41"

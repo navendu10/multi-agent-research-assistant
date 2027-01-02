@@ -263,6 +263,8 @@ def find_unsupported_numbers(text: str, cited: list[Evidence]) -> list[str]:
         # The claim is left out, because a model wrote it and nothing has checked it.
         supported.update(to_number(number) for number in NUMBER.findall(item.quote or ""))
         supported.add(item.fiscal_year)
+        if item.report_year is not None:
+            supported.add(item.report_year)  # As in "the 2025 report".
         if item.value is not None:
             supported.add(abs(item.value))
         if item.calculation:
