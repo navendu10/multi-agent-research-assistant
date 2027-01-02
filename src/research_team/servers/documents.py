@@ -7,7 +7,7 @@ from mcp.server.fastmcp import FastMCP
 
 from research_team.db import get_report_years
 from research_team.screening import looks_like_injection
-from research_team.servers.connection import get_database_url
+from research_team.servers.connection import get_database_url, get_search_mode
 from research_team.tools import REMOVED_PASSAGE, Company, find_passages
 
 server = FastMCP("documents", log_level="WARNING")
@@ -24,7 +24,7 @@ def search_reports(question: str, company: Company, report_year: int) -> list[di
     if report_year not in years:
         raise ValueError(f"There is no {report_year} report for {company}. Use: {years}")
 
-    passages = find_passages(database_url, question, company, report_year)
+    passages = find_passages(database_url, question, company, report_year, get_search_mode())
     for passage in passages:
         if looks_like_injection(passage["text"]):
             passage["text"] = REMOVED_PASSAGE

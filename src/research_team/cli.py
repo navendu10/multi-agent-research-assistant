@@ -14,8 +14,9 @@ import sys
 from pydantic import ValidationError
 
 from research_team.config import Settings
-from research_team.db import create_tables, get_company_names
-from research_team.loading import load_all_reports
+from research_team.db import count_passages, create_tables, get_company_names
+from research_team.embeddings import MODEL_NAME, create_embeddings
+from research_team.loading import add_embeddings, load_all_reports
 from research_team.models import MissingRecording, get_chat_model
 from research_team.runs import RunError, ask_the_single_agent, continue_team_run, start_team_run
 from research_team.trace import describe_run
@@ -44,13 +45,18 @@ def main() -> None:
     elif arguments.command == "load":
         succeeded = run_load()
     elif arguments.command == "resume":
-        succeeded = run_team(arguments.run_id, Settings())
+        settings = Settings()
+        succeeded = check_reports(settings) and run_team(arguments.run_id, settings)
     elif arguments.command == "trace":
         succeeded = run_trace(arguments.run_id)
     elif arguments.team:
         settings = Settings()
-        run_id = start_team_run(arguments.question, settings, use_skills=not arguments.no_skills)
-        succeeded = run_team(run_id, settings)
+        succeeded = check_reports(settings)
+        if succeeded:
+            run_id = start_team_run(
+                arguments.question, settings, use_skills=not arguments.no_skills
+            )
+            succeeded = run_team(run_id, settings)
     else:
         succeeded = run_ask(arguments.question)
     sys.exit(0 if succeeded else 1)
@@ -60,11 +66,30 @@ def run_load() -> bool:
     settings = Settings()
     if not check_database(settings):
         return False
-    return load_all_reports(settings)
+    all_loaded = load_all_reports(settings)
+    if settings.search_mode == "both":
+        print("Preparing the search by meaning. This takes a few minutes.")
+        add_embeddings(settings.database_url)
+    return all_loaded
+
+
+def check_reports(settings: Settings) -> bool:
+    """Check that the reports are ready to be searched, before a question costs anything."""
+    create_tables(settings.database_url)  # Adds anything new since the last update.
+    passages, with_embedding = count_passages(settings.database_url)
+    if passages == 0:
+        print("FAILED  No reports are loaded. Run: research-team load")
+        return False
+    if settings.search_mode == "both" and with_embedding < passages:
+        print("FAILED  The search by meaning is not ready. Run: research-team load")
+        return False
+    return True
 
 
 def run_ask(question: str) -> bool:
     settings = Settings()
+    if not check_reports(settings):
+        return False
     if settings.model_mode == "recorded":
         print(SAMPLE_NOTICE)
     try:
@@ -136,10 +161,11 @@ def run_setup() -> bool:
         print(f"FAILED  Settings: {error.errors()[0]['msg']}")
         return False
 
-    # Run both checks even if the first one fails, so every problem is shown at once.
+    # Run every check even if one fails, so every problem is shown at once.
     database_works = check_database(settings)
+    search_works = check_search(settings)
     model_works = check_model(settings)
-    return database_works and model_works
+    return database_works and search_works and model_works
 
 
 def check_database(settings: Settings) -> bool:
@@ -152,6 +178,21 @@ def check_database(settings: Settings) -> bool:
         return False
 
     print(f"OK      Database: {len(companies)} companies loaded")
+    return True
+
+
+def check_search(settings: Settings) -> bool:
+    if settings.search_mode == "keyword":
+        print("OK      Search: by word only")
+        return True
+    try:
+        next(create_embeddings(["ready"]))
+    except Exception as error:
+        print(f"FAILED  Search: the model {MODEL_NAME} could not be loaded: {error}")
+        print("        To search without it, set SEARCH_MODE=keyword")
+        return False
+
+    print("OK      Search: by word and by meaning")
     return True
 
 

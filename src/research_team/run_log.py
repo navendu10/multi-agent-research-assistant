@@ -30,8 +30,9 @@ class RunLog:
         run_id = uuid.uuid4().hex[:8]
         with psycopg.connect(database_url) as connection:
             connection.execute(
-                "INSERT INTO runs (id, question, version, model, instructions_version, skills)"
-                " VALUES (%(id)s, %(question)s, %(version)s, %(model)s,"
+                "INSERT INTO runs"
+                " (id, question, version, model, search, instructions_version, skills)"
+                " VALUES (%(id)s, %(question)s, %(version)s, %(model)s, %(search)s,"
                 " %(instructions_version)s, %(skills)s)",
                 {"id": run_id, **run_details},
             )

@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS passages (
 );
 CREATE INDEX IF NOT EXISTS passages_search_words ON passages USING gin (search_words);
 
+-- The meaning of each passage, as numbers. 384 is the length that the model in embeddings.py
+-- gives. A search reads only one report, at most about 2,100 passages, so it needs no index.
+ALTER TABLE passages ADD COLUMN IF NOT EXISTS embedding vector(384);
+
 -- Key figures. The same year can appear twice for a company, because a later report can
 -- restate an earlier year. The report_id says which report a value came from.
 CREATE TABLE IF NOT EXISTS figures (
@@ -60,6 +64,7 @@ CREATE TABLE IF NOT EXISTS runs (
     answer                text,
     started_at            timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE runs ADD COLUMN IF NOT EXISTS search text NOT NULL DEFAULT 'keyword';
 
 -- Everything that happened in a run, in order. This is what "research-team trace" shows.
 CREATE TABLE IF NOT EXISTS run_steps (

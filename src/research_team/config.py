@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Keep this below your project's limit, which Google AI Studio shows.
     gemini_requests_per_minute: int = Field(default=10, gt=0)
 
+    # "keyword" matches words. "both" also matches meaning, which finds more but needs embeddings.
+    search_mode: Literal["both", "keyword"] = "both"
+
     # A run stops when it has used this many tokens, to limit what one question can cost.
     max_tokens_per_run: int = 200_000
 

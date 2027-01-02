@@ -17,6 +17,8 @@ def clean_settings(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     for name in Settings.model_fields:
         monkeypatch.delenv(name.upper(), raising=False)
+    # The search by meaning needs a download of 90 MB. test_search.py tests it with a small fake.
+    monkeypatch.setenv("SEARCH_MODE", "keyword")
     monkeypatch.setenv("DB_NAME", "research_test")
     monkeypatch.setenv("REPORTS_FOLDER", str(tmp_path))
 
@@ -24,7 +26,7 @@ def clean_settings(monkeypatch, tmp_path):
 @pytest.fixture(scope="session")
 def server_tools():
     """Start the MCP servers once for all tests, because starting them takes a second or two."""
-    with open_server_tools(Settings(db_name="research_test").database_url) as tools:
+    with open_server_tools(Settings(db_name="research_test", search_mode="keyword")) as tools:
         yield tools
 
 
@@ -34,7 +36,7 @@ def settings(server_tools, monkeypatch):
 
     The database must be running: docker compose up -d --wait
     """
-    monkeypatch.setattr(runs, "open_server_tools", lambda database_url: nullcontext(server_tools))
+    monkeypatch.setattr(runs, "open_server_tools", lambda settings: nullcontext(server_tools))
     settings = Settings()
     main_database = Settings(db_name="research").database_url
     with psycopg.connect(main_database, autocommit=True) as connection:
