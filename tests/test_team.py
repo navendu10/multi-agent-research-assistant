@@ -50,6 +50,7 @@ WRONG_DRAFT = call(
     statements=[{"text": "It was USD 9,000 million.", "evidence_ids": ["T1-1"], "explains": None}],
 )
 NO_PROBLEMS = call("Review", problems=[])
+GROWTH = {"task_number": None, "part": "What drove the growth"}
 
 
 class ScriptedTeam:
@@ -186,24 +187,59 @@ def test_code_fills_in_the_page_of_a_figure(settings, real_figures):
 
 
 def test_a_partial_answer_names_what_is_missing(settings, real_figures):
-    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": ["What drove the growth"]}
+    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": [GROWTH]}
     answer, _ = run_to_the_end(settings, ScriptedTeam(writer=[[call("Draft", **draft)]]))
     assert "8,084" in answer
     assert "Not found in the reports:\n- What drove the growth" in answer
 
 
 def test_a_part_that_is_answered_is_not_called_missing(settings, real_figures):
-    missing = ["How much revenue there was", "What drove the growth"]
-    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": missing}
-    review = call("Review", problems=[], wrongly_missing=[1])
+    revenue = {"task_number": 1, "part": "How much revenue there was"}
+    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": [revenue, GROWTH]}
+    answered = [
+        {"missing_number": 1, "statement_number": 1},
+        {"missing_number": 2, "statement_number": 1},  # Wrong: no evidence was found for it.
+        {"missing_number": 9, "statement_number": 9},  # Neither of these exists.
+    ]
+    review = call("Review", problems=[], wrongly_missing=answered)
     team = ScriptedTeam(writer=[[call("Draft", **draft)]], verifier=[[review]])
-    answer, _ = run_to_the_end(settings, team)
+    answer, run = run_to_the_end(settings, team)
+
     assert "Not found in the reports:\n- What drove the growth" in answer
     assert "How much revenue there was" not in answer
+    removed = [step["detail"] for step in run["run_steps"] if step["kind"] == "not missing"]
+    assert removed == ['"How much revenue there was" is answered by statement 1']
+
+
+def test_a_draft_that_leaves_out_a_task_goes_back_to_the_writer(settings, real_figures):
+    growth_task = {
+        "agent": "document_researcher",
+        "instruction": "Find what drove the growth.",
+        "expected_output": "Quotes",
+    }
+    tasks = [*PLAN["tool_calls"][0]["args"]["tasks"], growth_task]
+    nothing = RecordedChatModel(
+        replies={growth_task["instruction"]: [call("Findings", findings=[])]}
+    )
+    complete = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": [GROWTH | {"task_number": 2}]}
+    team = ScriptedTeam(
+        supervisor=[[call("Plan", tasks=tasks)]],
+        writer=[[GOOD_DRAFT], [call("Draft", **complete)]],
+    )
+    script = team.get_model
+    team.get_model = lambda name: nothing if name == "document_researcher" else script(name)
+    answer, run = run_to_the_end(settings, team)
+
+    assert "Not found in the reports:\n- What drove the growth" in answer
+    problems = [step["detail"] for step in run["run_steps"] if step["kind"] == "problem"]
+    assert len(problems) == 1
+    assert "leaves out task 2 (Find what drove the growth.)" in problems[0]
 
 
 def test_agents_are_told_which_reports_exist(settings, real_figures):
-    assert "- siemens: 2025, 2026\n" in describe_reports(settings.database_url)
+    reports = describe_reports(settings.database_url)
+    assert "- siemens: 2025, 2026. Automation revenue here means: Digital Industries" in reports
+    assert "(includes software)" in reports
 
 
 def test_no_evidence_becomes_not_found(settings, real_figures):

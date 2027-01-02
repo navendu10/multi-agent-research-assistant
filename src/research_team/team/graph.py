@@ -19,8 +19,23 @@ from langgraph.types import Send, interrupt
 
 from research_team.team.agents import AgentRunner
 from research_team.team.answer import NOT_FOUND, write_answer
-from research_team.team.checks import check_draft, find_figure_page, read_surrounding_text
-from research_team.team.formats import Draft, Evidence, Findings, Plan, Problem, Review, Task
+from research_team.team.checks import (
+    check_draft,
+    find_figure_page,
+    find_left_out_tasks,
+    is_task_answered,
+    read_surrounding_text,
+)
+from research_team.team.formats import (
+    AnsweredPart,
+    Draft,
+    Evidence,
+    Findings,
+    Plan,
+    Problem,
+    Review,
+    Task,
+)
 
 MAXIMUM_REWORK_ROUNDS = 2
 EMPTY_DRAFT = Problem(
@@ -37,6 +52,7 @@ class TeamState(TypedDict, total=False):
     question: str
     tasks: list[Task]
     tasks_planned: int  # In all rounds. Used to give every task its own number.
+    approved_tasks: dict[int, str]  # The number and instruction of each task in the first plan.
     decision: str  # approve, change or reject
     requested_change: str
     evidence: Annotated[list[Evidence], operator.add]  # New evidence is added to the old.
@@ -91,10 +107,17 @@ class ResearchTeam:
         for task in plan.tasks:
             self.log.add_step("supervisor", "task", f"{task.agent}: {task.instruction}")
         self.log.add_step("supervisor", "hand-off", f"{len(plan.tasks)} tasks planned")
-        return {
+
+        tasks_planned = state.get("tasks_planned", 0)
+        update: TeamState = {
             "tasks": plan.tasks,
-            "tasks_planned": state.get("tasks_planned", 0) + len(plan.tasks),
+            "tasks_planned": tasks_planned + len(plan.tasks),
         }
+        if not state.get("problems"):
+            # Later plans only fix problems. The answer must cover the plan the user approved.
+            instructions = [task.instruction for task in plan.tasks]
+            update["approved_tasks"] = dict(enumerate(instructions, start=tasks_planned + 1))
+        return update
 
     def approve(self, state: TeamState) -> TeamState:
         """Stop until a person decides. interrupt() returns that decision."""
@@ -122,7 +145,13 @@ class ResearchTeam:
         return {"evidence": evidence}
 
     def write(self, state: TeamState) -> TeamState:
-        request = f"{state['question']}\n\nEvidence:\n{to_json(state['evidence'])}"
+        tasks = "\n".join(
+            f"Task {number}: {instruction}"
+            for number, instruction in state["approved_tasks"].items()
+        )
+        request = (
+            f"{state['question']}\n\nTasks:\n{tasks}\n\nEvidence:\n{to_json(state['evidence'])}"
+        )
         if state.get("problems"):
             request += f"\n\nYour earlier draft:\n{state['draft'].model_dump_json()}"
             request += f"\n\nProblems to fix:\n{describe_problems(state)}"
@@ -137,6 +166,9 @@ class ResearchTeam:
 
         # Code checks come first. If they fail, there is no need to pay for a model.
         problems = check_draft(draft, evidence, database_url)
+        if draft.statements:
+            left_out = find_left_out_tasks(draft, evidence, state["approved_tasks"])
+            problems += [left_out] if left_out else []
         if draft.statements and not problems:
             cited_ids = {id for statement in draft.statements for id in statement.evidence_ids}
             surrounding_texts = "\n\n".join(
@@ -151,7 +183,7 @@ class ResearchTeam:
             )
             review = self.runner.run("verifier", request, Review)
             problems = review.problems
-            draft = remove_answered_parts(draft, review.wrongly_missing)
+            draft = self.remove_answered_parts(state, review.wrongly_missing)
         elif evidence and not draft.statements and not state.get("failed_checks"):
             # Ask once more before giving up. A second empty draft is accepted as "not found".
             problems = [EMPTY_DRAFT]
@@ -162,6 +194,32 @@ class ResearchTeam:
         self.log.add_step("verifier", "hand-off", f"{len(problems)} problems found")
         failed_checks = state.get("failed_checks", 0) + (1 if problems else 0)
         return {"draft": draft, "problems": problems, "failed_checks": failed_checks}
+
+    def remove_answered_parts(self, state: TeamState, answered: list[AnsweredPart]) -> Draft:
+        """An answer must not give a reason and then say that the reason was not found.
+
+        Nothing is removed on the verifier's word alone. The statement must use evidence that was
+        found for that part.
+        """
+        draft, removed = state["draft"], []
+        for item in answered:
+            if not 1 <= item.missing_number <= len(draft.missing):
+                continue
+            if not 1 <= item.statement_number <= len(draft.statements):
+                continue
+            part = draft.missing[item.missing_number - 1]
+            is_answered = part.task_number is not None and is_task_answered(
+                part.task_number,
+                draft.statements[item.statement_number - 1].evidence_ids,
+                state["evidence"],
+                last_approved_task=max(state["approved_tasks"]),
+            )
+            if is_answered and part not in removed:
+                removed.append(part)
+                detail = f'"{part.part}" is answered by statement {item.statement_number}'
+                self.log.add_step("verifier", "not missing", detail)
+        still_missing = [part for part in draft.missing if part not in removed]
+        return draft.model_copy(update={"missing": still_missing})
 
     def finish(self, state: TeamState) -> TeamState:
         if state["decision"] == "reject":
@@ -205,14 +263,6 @@ def start_research(state: TeamState) -> list[Send]:
         Send("research", ResearchRequest(task_number=number, task=task))
         for number, task in enumerate(state["tasks"], start=first_number)
     ]
-
-
-def remove_answered_parts(draft: Draft, wrongly_missing: list[int]) -> Draft:
-    """An answer must not give a reason and then say that the reason was not found."""
-    still_missing = [
-        part for number, part in enumerate(draft.missing, start=1) if number not in wrongly_missing
-    ]
-    return draft.model_copy(update={"missing": still_missing})
 
 
 def describe_problems(state: TeamState) -> str:

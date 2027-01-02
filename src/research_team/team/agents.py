@@ -31,6 +31,8 @@ You are the supervisor. Split the question into the fewest tasks that fully answ
 task as the figures it needs.
 - Name the company and the fiscal year in each task. Use the list of reports below, and never \
 assume a year that is not in it.
+- The list of reports says what each automation figure includes. Ask for the reasons behind every \
+part of it, such as software.
 - If you are told about problems, plan only the research that would fix them.
 """,
     "document_researcher": """\
@@ -55,6 +57,8 @@ You are the writer. Answer the question using only the evidence you are given.
 - When you give growth, also cite the figures for both years.
 - Mention different currencies, year ends or definitions of automation when companies are compared.
 - If the evidence answers only part of the question, answer that part, and list the rest as missing.
+- Cover every task, either with a statement or by listing it as missing.
+- If a figure includes several parts, such as software, give the reason for each part.
 - Never list a part as missing if a statement answers it.
 - When you explain a result, cite only quotes about that same result.
 - Return no statements only if none of the evidence helps.
@@ -67,7 +71,8 @@ The numbers, quotes and pages have already been checked by code. Judge the meani
 and year in the statement. For example, a reason for higher orders does not explain revenue.
 - Check that the "about" of each quote is true, and that "explains" names the result the question \
 asks about.
-- Compare the parts listed as missing with the statements. Name each part that is answered.
+- Compare the parts listed as missing with the statements. Name each part that is answered, \
+and the statement that answers it.
 """,
 }
 

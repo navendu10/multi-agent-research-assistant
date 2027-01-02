@@ -29,6 +29,57 @@ def check_draft(draft: Draft, evidence: list[Evidence], database_url: str) -> li
     return problems
 
 
+def find_left_out_tasks(
+    draft: Draft, evidence: list[Evidence], tasks: dict[int, str]
+) -> Problem | None:
+    """Every task that the user approved must be answered or listed as missing."""
+    cited_ids = [id for statement in draft.statements for id in statement.evidence_ids]
+    listed_as_missing = {part.task_number for part in draft.missing}
+    left_out = [
+        f"task {number} ({instruction})"
+        for number, instruction in tasks.items()
+        if number not in listed_as_missing
+        and not is_task_answered(number, cited_ids, evidence, last_approved_task=max(tasks))
+    ]
+    if not left_out:
+        return None
+    return Problem(
+        statement_number=0,
+        kind="wording",
+        reason=f"The answer leaves out {', '.join(left_out)}. Use the evidence of that task, or "
+        "list it as missing if its evidence does not help.",
+    )
+
+
+def is_task_answered(
+    task_number: int, cited_ids: list[str], evidence: list[Evidence], last_approved_task: int
+) -> bool:
+    """Check whether the cited evidence comes from this task, or from later research for it.
+
+    Later tasks are extra research to fix a problem. They count if they found the same kind of
+    thing about the same company.
+    """
+
+    def describe(item: Evidence) -> tuple[str, bool]:
+        return item.company, item.kind == "quote"
+
+    found_by_task = {describe(item) for item in evidence if get_task_number(item) == task_number}
+    for item in evidence:
+        if item.id not in cited_ids:
+            continue
+        if get_task_number(item) == task_number:
+            return True
+        is_later_research = get_task_number(item) > last_approved_task
+        if is_later_research and (not found_by_task or describe(item) in found_by_task):
+            return True
+    return False
+
+
+def get_task_number(item: Evidence) -> int:
+    """Evidence "T4-1" is the first finding of task 4."""
+    return int(item.id.removeprefix("T").split("-")[0])
+
+
 def check_statement(
     statement: Statement, evidence_by_id: dict[str, Evidence], database_url: str
 ) -> tuple[str, str] | None:
