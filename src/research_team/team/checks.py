@@ -46,10 +46,30 @@ def check_statement(
         if reason:
             return "evidence", f"{item.id}: {reason}"
 
+    wrong_reasons = find_wrong_reasons(statement, cited)
+    if wrong_reasons:
+        # If the right reason was already found, the writer only has to use it.
+        was_found = any(item.about == statement.explains for item in evidence_by_id.values())
+        return "wording" if was_found else "evidence", wrong_reasons
+
     unsupported = find_unsupported_numbers(statement.text, cited)
     if unsupported:
         return "wording", f"Not in the cited evidence: {', '.join(unsupported)}."
     return None
+
+
+def find_wrong_reasons(statement: Statement, cited: list[Evidence]) -> str | None:
+    """A reason for higher orders, or for a growing market, does not explain revenue."""
+    if statement.explains is None:
+        return None
+    wrong = [
+        f"{item.id} is about {item.about}"
+        for item in cited
+        if item.kind == "quote" and item.about != statement.explains
+    ]
+    return (
+        f"The statement explains {statement.explains}, but {', '.join(wrong)}." if wrong else None
+    )
 
 
 def find_evidence_error(

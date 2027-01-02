@@ -42,10 +42,12 @@ FINDINGS = call(
     ],
 )
 GOOD_DRAFT = call(
-    "Draft", statements=[{"text": "It was USD 8,084 million.", "evidence_ids": ["T1-1"]}]
+    "Draft",
+    statements=[{"text": "It was USD 8,084 million.", "evidence_ids": ["T1-1"], "explains": None}],
 )
 WRONG_DRAFT = call(
-    "Draft", statements=[{"text": "It was USD 9,000 million.", "evidence_ids": ["T1-1"]}]
+    "Draft",
+    statements=[{"text": "It was USD 9,000 million.", "evidence_ids": ["T1-1"], "explains": None}],
 )
 NO_PROBLEMS = call("Review", problems=[])
 
@@ -94,7 +96,7 @@ def test_the_sample_question_gets_a_verified_answer_with_pages(settings, real_fi
     trace = describe_run(settings, run_id)
     assert "Status:        verified" in trace
     assert "Plan decision: approve" in trace
-    assert "read-financial-report 1.0, verify-claims 1.0" in trace
+    assert "read-financial-report 1.1, verify-claims 1.1" in trace
 
 
 def test_no_research_starts_before_the_plan_is_approved(settings, real_figures):
@@ -188,6 +190,16 @@ def test_a_partial_answer_names_what_is_missing(settings, real_figures):
     answer, _ = run_to_the_end(settings, ScriptedTeam(writer=[[call("Draft", **draft)]]))
     assert "8,084" in answer
     assert "Not found in the reports:\n- What drove the growth" in answer
+
+
+def test_a_part_that_is_answered_is_not_called_missing(settings, real_figures):
+    missing = ["How much revenue there was", "What drove the growth"]
+    draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": missing}
+    review = call("Review", problems=[], wrongly_missing=[1])
+    team = ScriptedTeam(writer=[[call("Draft", **draft)]], verifier=[[review]])
+    answer, _ = run_to_the_end(settings, team)
+    assert "Not found in the reports:\n- What drove the growth" in answer
+    assert "How much revenue there was" not in answer
 
 
 def test_agents_are_told_which_reports_exist(settings, real_figures):

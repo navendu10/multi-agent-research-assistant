@@ -36,6 +36,8 @@ assume a year that is not in it.
     "document_researcher": """\
 You are the document researcher. Find what your task asks for with search_reports.
 - Return each fact as a "quote" finding with the exact words, report year and page.
+- Look for the result your task names. If it asks about revenue, a reason for orders or for the \
+market is not an answer. Never join sentences about different results in one quote.
 - Try at most three searches for each fact. If the report does not say, leave that fact out.
 """,
     "data_analyst": """\
@@ -53,6 +55,8 @@ You are the writer. Answer the question using only the evidence you are given.
 - When you give growth, also cite the figures for both years.
 - Mention different currencies, year ends or definitions of automation when companies are compared.
 - If the evidence answers only part of the question, answer that part, and list the rest as missing.
+- Never list a part as missing if a statement answers it.
+- When you explain a result, cite only quotes about that same result.
 - Return no statements only if none of the evidence helps.
 - If you are told about problems, fix them and keep the statements that were fine.
 """,
@@ -61,6 +65,9 @@ You are the verifier. Decide whether each statement is fully supported by the ev
 The numbers, quotes and pages have already been checked by code. Judge the meaning.
 - Read the report text around each quote. Check that the quote is about the measure, business \
 and year in the statement. For example, a reason for higher orders does not explain revenue.
+- Check that the "about" of each quote is true, and that "explains" names the result the question \
+asks about.
+- Compare the parts listed as missing with the statements. Name each part that is answered.
 """,
 }
 

@@ -1,7 +1,7 @@
 ---
 name: read-financial-report
 description: How to find the reason behind a result in an annual report without mixing up similar numbers.
-version: "1.0"
+version: "1.1"
 ---
 
 # Read a financial report
@@ -11,7 +11,9 @@ version: "1.0"
    such as "Automation revenues increased".
 2. **Check what the number measures.** Revenue, orders, order backlog, profit and capital spending
    often sit close together. Only use a passage about the measure you were asked about. A sentence
-   on orders does not explain revenue.
+   on orders does not explain revenue, and neither does one on demand or on the whole market. The
+   start of the paragraph usually says what it is about. If one sentence names the measure and
+   another does not, use the one that names it.
 3. **Check which business it covers.** A sentence about the whole group does not explain one
    business area, and a sentence about one division may not explain the whole area.
 4. **Check the year.** Reports discuss two or three years. Use the sentence for the year you were

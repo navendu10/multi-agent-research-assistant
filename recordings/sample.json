@@ -259,7 +259,8 @@
                   "fiscal_year": 2026,
                   "report_year": 2026,
                   "page": 9,
-                  "quote": "revenue growth in the automation business came primarily from the discrete automation businesses"
+                  "quote": "revenue growth in the automation business came primarily from the discrete automation businesses",
+                  "about": "revenue"
                 },
                 {
                   "kind": "quote",
@@ -268,7 +269,8 @@
                   "fiscal_year": 2026,
                   "report_year": 2026,
                   "page": 9,
-                  "quote": "The EDA business was a main driver of revenue growth in the software business"
+                  "quote": "The EDA business was a main driver of revenue growth in the software business",
+                  "about": "revenue"
                 }
               ]
             }
@@ -310,7 +312,8 @@
                   "fiscal_year": 2025,
                   "report_year": 2025,
                   "page": 41,
-                  "quote": "Revenues increased in all divisions except the Machine Automation division, reflecting strong execution of the order backlog, as well as positive developments in the service business, led by the Marine & Ports and Energy Industries divisions."
+                  "quote": "Revenues increased in all divisions except the Machine Automation division, reflecting strong execution of the order backlog, as well as positive developments in the service business, led by the Marine & Ports and Energy Industries divisions.",
+                  "about": "revenue"
                 }
               ]
             }
@@ -332,41 +335,47 @@
                   "evidence_ids": [
                     "T1-3",
                     "T2-3"
-                  ]
+                  ],
+                  "explains": null
                 },
                 {
                   "text": "Siemens: Digital Industries revenue rose from EUR 17,788 million in fiscal 2025 to EUR 19,677 million in fiscal 2026. This includes its software business.",
                   "evidence_ids": [
                     "T1-1",
                     "T1-2"
-                  ]
+                  ],
+                  "explains": null
                 },
                 {
                   "text": "In the automation business, revenue growth came mainly from discrete automation. In software, electronic design automation (EDA) was a main driver.",
                   "evidence_ids": [
                     "T3-1",
                     "T3-2"
-                  ]
+                  ],
+                  "explains": "revenue"
                 },
                 {
                   "text": "ABB: Automation revenue rose from USD 7,692 million in fiscal 2024 to USD 8,084 million in fiscal 2025.",
                   "evidence_ids": [
                     "T2-1",
                     "T2-2"
-                  ]
+                  ],
+                  "explains": null
                 },
                 {
                   "text": "ABB credits its order backlog and its service business. Machine Automation was the only division that did not grow.",
                   "evidence_ids": [
                     "T4-1"
-                  ]
+                  ],
+                  "explains": "revenue"
                 },
                 {
                   "text": "The two companies report in different currencies, so compare the growth rates and not the amounts.",
                   "evidence_ids": [
                     "T1-1",
                     "T2-1"
-                  ]
+                  ],
+                  "explains": null
                 }
               ]
             }

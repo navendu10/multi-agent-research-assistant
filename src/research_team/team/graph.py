@@ -149,7 +149,9 @@ class ResearchTeam:
                 f"\n\nEvidence:\n{to_json(evidence)}"
                 f"\n\nReport text around each quote:\n{surrounding_texts}"
             )
-            problems = self.runner.run("verifier", request, Review).problems
+            review = self.runner.run("verifier", request, Review)
+            problems = review.problems
+            draft = remove_answered_parts(draft, review.wrongly_missing)
         elif evidence and not draft.statements and not state.get("failed_checks"):
             # Ask once more before giving up. A second empty draft is accepted as "not found".
             problems = [EMPTY_DRAFT]
@@ -159,7 +161,7 @@ class ResearchTeam:
             self.log.add_step("verifier", "problem", detail)
         self.log.add_step("verifier", "hand-off", f"{len(problems)} problems found")
         failed_checks = state.get("failed_checks", 0) + (1 if problems else 0)
-        return {"problems": problems, "failed_checks": failed_checks}
+        return {"draft": draft, "problems": problems, "failed_checks": failed_checks}
 
     def finish(self, state: TeamState) -> TeamState:
         if state["decision"] == "reject":
@@ -203,6 +205,14 @@ def start_research(state: TeamState) -> list[Send]:
         Send("research", ResearchRequest(task_number=number, task=task))
         for number, task in enumerate(state["tasks"], start=first_number)
     ]
+
+
+def remove_answered_parts(draft: Draft, wrongly_missing: list[int]) -> Draft:
+    """An answer must not give a reason and then say that the reason was not found."""
+    still_missing = [
+        part for number, part in enumerate(draft.missing, start=1) if number not in wrongly_missing
+    ]
+    return draft.model_copy(update={"missing": still_missing})
 
 
 def describe_problems(state: TeamState) -> str:
