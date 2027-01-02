@@ -105,7 +105,8 @@ def check_statement(
 
     unsupported = find_unsupported_numbers(statement.text, cited)
     if unsupported:
-        return "wording", f"Not in the cited evidence: {', '.join(unsupported)}."
+        advice = [suggest_source(number, list(evidence_by_id.values())) for number in unsupported]
+        return "wording", f"Not in the cited evidence: {', '.join(advice)}."
     return None
 
 
@@ -121,6 +122,12 @@ def find_wrong_reasons(statement: Statement, cited: list[Evidence]) -> str | Non
     return (
         f"The statement explains {statement.explains}, but {', '.join(wrong)}." if wrong else None
     )
+
+
+def find_rejected_evidence(evidence: list[Evidence], database_url: str) -> dict[str, str]:
+    """Return the reason for each piece of evidence that fails its check, by its id."""
+    errors = {item.id: find_evidence_error(item, evidence, database_url) for item in evidence}
+    return {id: error for id, error in errors.items() if error}
 
 
 def find_evidence_error(
@@ -261,6 +268,12 @@ def find_unsupported_numbers(text: str, cited: list[Evidence]) -> list[str]:
         if to_number(number) not in {round(value, decimals) for value in supported}:
             unsupported.append(number)
     return unsupported
+
+
+def suggest_source(number: str, evidence: list[Evidence]) -> str:
+    """Name the evidence that contains the number, so the writer knows what to cite."""
+    sources = [item.id for item in evidence if not find_unsupported_numbers(number, [item])]
+    return f"{number} (it is in {' and '.join(sources)})" if sources else f"{number} (in none)"
 
 
 def to_number(text: str) -> float:

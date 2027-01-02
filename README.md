@@ -70,7 +70,7 @@ Each agent has one job and only the tools that job needs:
 
 The main design choices:
 
-- **Code checks before the model does.** Code confirms that each quote is on its page, each figure is in the checked table, each calculation repeats, and each number in the answer has a source. It also rejects a reason for one result, such as orders, given as the reason for another, such as revenue. A draft that leaves out a part of the approved plan goes back to the writer. The verifier's model then judges only the meaning.
+- **Code checks before the model does.** Code confirms that each quote is on its page, each figure is in the checked table, each calculation repeats, and each number in the answer has a source. It also rejects a reason for one result, such as orders, given as the reason for another, such as revenue. A draft that leaves out a part of the approved plan goes back to the writer. Evidence that fails its check goes back to the agent that found it, and never reaches the writer. The verifier's model then judges only the meaning.
 - **Growth must come from one report.** This stops the restatement mistake described above.
 - **Agents hand over fixed fields, not free text.** See [`formats.py`](src/research_team/team/formats.py).
 - **Tools for data run as separate MCP servers.** One searches the reports and one looks up figures. They never receive the model key, and other agents could use them unchanged. The calculator needs no data, so it stays an ordinary function.

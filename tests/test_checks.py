@@ -48,6 +48,17 @@ def quote(text, page=41, id="quote", about="revenue"):
 
 
 NEW = figure("new", 2025, 8084)
+PROFIT = figure("profit", 2025, 1132)
+MARGIN = Evidence(
+    id="margin",
+    kind="calculation",
+    claim="Margin",
+    company="abb",
+    fiscal_year=2025,
+    value=14.0,
+    unit="percent",
+    calculation={"calculation": "percent_of", "first": 1132, "second": 8084},
+)
 OLD = figure("old", 2024, 7692)
 OLD_FROM_EARLIER_REPORT = figure("old", 2024, 6756, report_year=2024, page=41)
 REAL_QUOTE = (
@@ -60,10 +71,12 @@ REAL_QUOTE = (
     ("text", "cited_id", "evidence", "expected_reason"),
     [
         ("Revenue was 8,084 million.", "new", [NEW], None),
-        ("Revenue was 8,184 million.", "new", [NEW], "Not in the cited evidence: 8,184"),
+        ("Revenue was 8,184 million.", "new", [NEW], "Not in the cited evidence: 8,184 (in none)"),
         ("Revenue was high.", "missing", [NEW], "does not exist"),
         ("Revenue rose.", "new", [figure("new", 2025, 9999)], "is not a figure"),
         ("Revenue rose.", "new", [figure("new", 2025, 8084, page=7)], "is on page 40"),
+        ("It rose from 7,692.", "new", [NEW, OLD], "7,692 (it is in old)"),
+        ("The margin was 14.0%.", "margin", [NEW, PROFIT, MARGIN], None),
         ("It grew 5.1%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
         ("It grew 5%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
         ("It grew.", "growth", [NEW, OLD, growth(7692, 8084, 6.1)], "is not the result"),

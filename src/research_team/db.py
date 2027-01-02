@@ -36,13 +36,13 @@ def count_passages(database_url: str) -> tuple[int, int]:
         return connection.execute("SELECT count(*), count(embedding) FROM passages").fetchone()
 
 
-def get_automation_labels(database_url: str) -> dict[str, str]:
-    """Return what each company's automation revenue includes, in its latest report's words."""
+def get_figure_labels(database_url: str, metric: str) -> dict[str, str]:
+    """Return what a figure means for each company, in the words of its latest report."""
     sql = """
         SELECT DISTINCT ON (reports.company_id) reports.company_id, figures.label
         FROM figures JOIN reports ON reports.id = figures.report_id
-        WHERE figures.metric = 'automation_revenue'
+        WHERE figures.metric = %s
         ORDER BY reports.company_id, reports.fiscal_year DESC
     """
     with psycopg.connect(database_url) as connection:
-        return dict(connection.execute(sql).fetchall())
+        return dict(connection.execute(sql, (metric,)).fetchall())

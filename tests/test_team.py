@@ -102,7 +102,7 @@ def test_the_sample_question_gets_a_verified_answer_with_pages(settings, real_fi
     assert "Status:        verified" in trace
     assert "Plan decision: approve" in trace
     assert "read-financial-report 1.1 (" in trace
-    assert "verify-claims 1.1 (" in trace
+    assert "verify-claims 1.2 (" in trace
 
 
 def test_no_research_starts_before_the_plan_is_approved(settings, real_figures):
@@ -182,6 +182,32 @@ def test_an_agent_can_correct_findings_with_a_missing_field(settings, real_figur
     assert run["status"] == "verified"
 
 
+def test_rejected_evidence_is_corrected_and_never_reaches_the_writer(settings, real_figures):
+    figure = FINDINGS["tool_calls"][0]["args"]["findings"][0]
+    wrong = call("Findings", findings=[figure, figure | {"value": 9999}])
+    last_year = call("Findings", findings=[figure | {"fiscal_year": 2024, "value": 7692}])
+    both_years = call(
+        "Draft",
+        statements=[
+            {"text": "It rose from 7,692.", "evidence_ids": ["T1-1", "T1-3"], "explains": None}
+        ],
+    )
+    team = ScriptedTeam(data_analyst=[[wrong], [last_year]], writer=[[both_years]])
+    _, run = run_to_the_end(settings, team)
+
+    assert run["status"] == "verified"
+    rejected = [step["detail"] for step in run["run_steps"] if step["kind"] == "rejected"]
+    assert len(rejected) == 1
+    assert rejected[0].startswith("T1-2: 9,999 is not a figure")
+
+    # Evidence that fails twice is left out.
+    team = ScriptedTeam(data_analyst=[[wrong]], writer=[[GOOD_DRAFT]])
+    answer, run = run_to_the_end(settings, team)
+    assert team.agents_used.count("data_analyst") == 2
+    assert run["status"] == "verified"
+    assert "9,999" not in answer
+
+
 def test_code_fills_in_the_page_of_a_figure(settings, real_figures):
     figure = FINDINGS["tool_calls"][0]["args"]["findings"][0]
     no_page = {name: value for name, value in figure.items() if name != "page"}
@@ -245,6 +271,7 @@ def test_agents_are_told_which_reports_exist(settings, real_figures):
     reports = describe_reports(settings.database_url)
     assert "- siemens: 2025, 2026. Automation revenue here means: Digital Industries" in reports
     assert "(includes software)" in reports
+    assert "Automation profit here means: Automation Operational EBITA" in reports
 
 
 def test_no_evidence_becomes_not_found(settings, real_figures):

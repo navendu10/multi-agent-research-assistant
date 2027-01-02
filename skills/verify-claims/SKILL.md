@@ -1,7 +1,7 @@
 ---
 name: verify-claims
 description: A checklist for deciding whether a statement is fully supported by its evidence.
-version: "1.1"
+version: "1.2"
 ---
 
 # Verify claims
@@ -15,8 +15,8 @@ answer below is "no".
 3. **Same year?** Check the financial year, and that growth uses both years from one report.
 4. **Fully covered?** Every part of the statement needs evidence, not only the first half.
 5. **Same strength?** "Mainly driven by" needs a source that says so. "Contributed to" is weaker.
-6. **Fair comparison?** If two companies use different currencies, year ends or definitions of
-   automation, the draft must say so.
+6. **Fair comparison?** If two companies use different currencies, year ends, profit measures or
+   definitions of automation, the draft must say so.
 
 Choose the kind of problem:
 
