@@ -14,6 +14,7 @@ from research_team.team.formats import Draft, Evidence, Problem, Statement
 from research_team.tools import calculate
 
 SHORTEST_QUOTE = 20  # Characters. A shorter quote could match by chance.
+TEXT_AROUND_QUOTE = 400  # Characters before and after it.
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
@@ -71,15 +72,28 @@ def check_quote(item: Evidence, database_url: str) -> str | None:
 
 
 def check_figure(item: Evidence, database_url: str) -> str | None:
+    page = find_figure_page(item, database_url)
+    if page is None:
+        return (
+            f"{item.value:,g} is not a figure for fiscal {item.fiscal_year} in the"
+            f" {item.report_year} report of {item.company}."
+        )
+    if item.page != page:
+        return f"The figure is on page {page}, not on page {item.page}."
+    return None
+
+
+def find_figure_page(item: Evidence, database_url: str) -> int | None:
+    """Return the page of a figure, or None if the figures table does not contain it."""
     sql = """
-        SELECT 1 FROM figures JOIN reports ON reports.id = figures.report_id
+        SELECT figures.page FROM figures JOIN reports ON reports.id = figures.report_id
         WHERE reports.company_id = %s AND reports.fiscal_year = %s
-          AND figures.fiscal_year = %s AND figures.page = %s AND figures.value_millions = %s
+          AND figures.fiscal_year = %s AND figures.value_millions = %s
     """
-    values = (item.company, item.report_year, item.fiscal_year, item.page, item.value)
+    values = (item.company, item.report_year, item.fiscal_year, item.value)
     with psycopg.connect(database_url) as connection:
-        found = connection.execute(sql, values).fetchone()
-    return None if found else "The figure does not match the figures table."
+        row = connection.execute(sql, values).fetchone()
+    return row[0] if row else None
 
 
 def check_calculation(
@@ -180,6 +194,15 @@ def find_unsupported_numbers(text: str, cited: list[Evidence]) -> list[str]:
 
 def to_number(text: str) -> float:
     return float(text.replace(",", ""))
+
+
+def read_surrounding_text(item: Evidence, database_url: str) -> str:
+    """Return the quote with the text around it, so the verifier can see what it is about."""
+    page_text = " ".join(read_page(database_url, item).split())
+    start = simplify(page_text).find(simplify(item.quote))
+    return page_text[
+        max(0, start - TEXT_AROUND_QUOTE) : start + len(item.quote) + TEXT_AROUND_QUOTE
+    ]
 
 
 def read_page(database_url: str, item: Evidence) -> str:

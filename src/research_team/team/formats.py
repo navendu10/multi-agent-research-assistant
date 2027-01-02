@@ -6,7 +6,7 @@ The descriptions are sent to the model.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from research_team.tools import Calculation, Company
 
@@ -42,12 +42,25 @@ class Finding(BaseModel):
     claim: str = Field(description="The fact in one sentence")
     company: Company
     fiscal_year: int = Field(description="The fiscal year the fact is about")
-    report_year: int | None = Field(None, description="The report's year. Not for calculations")
-    page: int | None = Field(None, description="The page in that report. Not for calculations")
-    value: float | None = Field(None, description="For figures and calculations")
+    report_year: int | None = Field(None, description="Required for quotes and figures")
+    page: int | None = Field(None, description="Required for quotes")
+    value: float | None = Field(None, description="Required for figures and calculations")
     unit: str | None = Field(None, description="Such as 'EUR million' or 'percent'")
-    quote: str | None = Field(None, description="For quotes: the exact words in the report")
-    calculation: CalculationStep | None = Field(None, description="For calculations only")
+    quote: str | None = Field(None, description="Required for quotes: the exact words")
+    calculation: CalculationStep | None = Field(None, description="Required for calculations")
+
+    @model_validator(mode="after")
+    def check_required_fields(self) -> "Finding":
+        """If a field is missing, the agent sees this error and can correct its findings."""
+        required_fields = {
+            "quote": ["report_year", "page", "quote"],
+            "figure": ["report_year", "value"],
+            "calculation": ["value", "calculation"],
+        }
+        missing = [name for name in required_fields[self.kind] if getattr(self, name) is None]
+        if missing:
+            raise ValueError(f"A {self.kind} also needs: {', '.join(missing)}")
+        return self
 
 
 class Findings(BaseModel):

@@ -16,7 +16,7 @@ Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
 Metric = Literal["group_revenue", "automation_revenue", "automation_profit"]
 Calculation = Literal["add", "subtract", "multiply", "divide", "percent_change"]
 
-PASSAGES_PER_SEARCH = 5
+PASSAGES_PER_SEARCH = 8
 REMOVED_PASSAGE = "[Removed: this passage looked like an instruction to an AI agent]"
 
 

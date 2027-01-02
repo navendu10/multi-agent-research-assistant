@@ -59,6 +59,8 @@ You are the writer. Answer the question using only the evidence you are given.
     "verifier": """\
 You are the verifier. Decide whether each statement is fully supported by the evidence it cites. \
 The numbers, quotes and pages have already been checked by code. Judge the meaning.
+- Read the report text around each quote. Check that the quote is about the measure, business \
+and year in the statement. For example, a reason for higher orders does not explain revenue.
 """,
 }
 

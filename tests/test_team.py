@@ -166,6 +166,23 @@ def test_an_empty_draft_is_sent_back_once_when_there_is_evidence(settings, real_
     assert team.agents_used.count("writer") == 2
 
 
+def test_an_agent_can_correct_findings_with_a_missing_field(settings, real_figures):
+    figure = FINDINGS["tool_calls"][0]["args"]["findings"][0]
+    no_year = {name: value for name, value in figure.items() if name != "report_year"}
+    team = ScriptedTeam(data_analyst=[[call("Findings", findings=[no_year]), FINDINGS]])
+    _, run = run_to_the_end(settings, team)
+    assert run["status"] == "verified"
+
+
+def test_code_fills_in_the_page_of_a_figure(settings, real_figures):
+    figure = FINDINGS["tool_calls"][0]["args"]["findings"][0]
+    no_page = {name: value for name, value in figure.items() if name != "page"}
+    team = ScriptedTeam(data_analyst=[[call("Findings", findings=[no_page])]])
+    answer, run = run_to_the_end(settings, team)
+    assert run["status"] == "verified"
+    assert "ABB, 2025 report, page 40" in answer
+
+
 def test_a_partial_answer_names_what_is_missing(settings, real_figures):
     draft = GOOD_DRAFT["tool_calls"][0]["args"] | {"missing": ["What drove the growth"]}
     answer, _ = run_to_the_end(settings, ScriptedTeam(writer=[[call("Draft", **draft)]]))

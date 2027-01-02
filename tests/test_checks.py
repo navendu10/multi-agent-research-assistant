@@ -2,7 +2,7 @@
 
 import pytest
 
-from research_team.team.checks import check_statement
+from research_team.team.checks import check_statement, read_surrounding_text
 from research_team.team.formats import Evidence, Statement
 
 
@@ -58,8 +58,8 @@ REAL_QUOTE = "positive developments in the service business"
         ("Revenue was 8,084 million.", "new", [NEW], None),
         ("Revenue was 8,184 million.", "new", [NEW], "Not in the cited evidence: 8,184"),
         ("Revenue was high.", "missing", [NEW], "does not exist"),
-        ("Revenue rose.", "new", [figure("new", 2025, 9999)], "does not match"),
-        ("Revenue rose.", "new", [figure("new", 2025, 8084, page=7)], "does not match"),
+        ("Revenue rose.", "new", [figure("new", 2025, 9999)], "is not a figure"),
+        ("Revenue rose.", "new", [figure("new", 2025, 8084, page=7)], "is on page 40"),
         ("It grew 5.1%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
         ("It grew 5%.", "growth", [NEW, OLD, growth(7692, 8084, 5.1)], None),
         ("It grew.", "growth", [NEW, OLD, growth(7692, 8084, 6.1)], "is not the result"),
@@ -90,3 +90,9 @@ def test_check_statement(settings, real_figures, text, cited_id, evidence, expec
 def test_a_statement_without_evidence_is_rejected(settings):
     statement = Statement(text="ABB is the best.", evidence_ids=[])
     assert check_statement(statement, {}, settings.database_url) is not None
+
+
+def test_the_verifier_sees_the_text_around_a_quote(settings, real_figures):
+    text = read_surrounding_text(quote(REAL_QUOTE), settings.database_url)
+    assert "strong execution of the order backlog" in text
+    assert "led by the Marine & Ports" in text
