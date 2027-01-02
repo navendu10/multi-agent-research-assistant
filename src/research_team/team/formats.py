@@ -14,7 +14,9 @@ from research_team.tools import Calculation, Company
 # The results that reports explain. "market" is how the whole industry did, not the company.
 Result = Literal["revenue", "profit", "orders", "market", "other"]
 # What a quote is about can also be "scope": what a figure includes, such as a moved division.
-Topic = Result | Literal["scope"]
+# Keep this one plain list. Gemini does not see the choices of a combined type, such as
+# Result | Literal["scope"].
+Topic = Literal["revenue", "profit", "orders", "market", "other", "scope"]
 
 REVENUE_WORDS = re.compile(r"\b(revenues?|sales)\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?]\s+")
@@ -63,6 +65,18 @@ class Finding(BaseModel):
         "change in what a figure includes, such as a division that moved to another segment",
     )
     calculation: CalculationStep | None = Field(None, description="Required for calculations")
+
+    @model_validator(mode="after")
+    def clear_other_fields(self) -> "Finding":
+        """Models sometimes fill in fields of another kind. No check covers those, so drop them."""
+        fields_to_clear = {
+            "quote": ["value", "unit", "calculation"],
+            "figure": ["quote", "about", "calculation"],
+            "calculation": ["quote", "about", "report_year", "page"],
+        }
+        for name in fields_to_clear[self.kind]:
+            setattr(self, name, None)
+        return self
 
     @model_validator(mode="after")
     def check_required_fields(self) -> "Finding":
