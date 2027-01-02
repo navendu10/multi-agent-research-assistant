@@ -4,6 +4,7 @@ A model must fill in these fields, so the next agent never has to interpret free
 The descriptions are sent to the model.
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -12,6 +13,9 @@ from research_team.tools import Calculation, Company
 
 # The results that reports explain. "market" is how the whole industry did, not the company.
 Result = Literal["revenue", "profit", "orders", "market", "other"]
+
+REVENUE_WORDS = re.compile(r"\b(revenues?|sales)\b", re.IGNORECASE)
+SENTENCE_END = re.compile(r"[.!?]\s+")
 
 
 class Task(BaseModel):
@@ -68,6 +72,13 @@ class Finding(BaseModel):
         missing = [name for name in required_fields[self.kind] if getattr(self, name) is None]
         if missing:
             raise ValueError(f"A {self.kind} also needs: {', '.join(missing)}")
+        if self.kind == "quote" and self.about == "revenue":
+            first_sentence = SENTENCE_END.split(self.quote)[0]
+            if not REVENUE_WORDS.search(first_sentence):
+                raise ValueError(
+                    "A quote about revenue must mention revenue or sales in its first sentence. "
+                    "Quote a sentence that does, or change what the quote is about."
+                )
         return self
 
 
@@ -91,14 +102,19 @@ class Statement(BaseModel):
     )
 
 
+class MissingPart(BaseModel):
+    task_number: int | None = Field(description="The task that found no answer, such as 4")
+    part: str = Field(
+        description="What is missing, such as 'What drove growth at ABB'. Do not add facts here"
+    )
+
+
 class Draft(BaseModel):
     """The answer, as separate statements."""
 
     statements: list[Statement] = Field(description="Empty only if none of the evidence helps")
-    missing: list[str] = Field(
-        default=[],
-        description="Parts of the question the evidence does not answer, such as "
-        "'What drove growth at ABB'. Leave out every part that a statement answers, even briefly",
+    missing: list[MissingPart] = Field(
+        default=[], description="What the evidence does not answer. Leave out what a statement does"
     )
 
 
@@ -112,12 +128,15 @@ class Problem(BaseModel):
     reason: str
 
 
+class AnsweredPart(BaseModel):
+    missing_number: int = Field(description="Which part listed as missing. The first one is 1")
+    statement_number: int = Field(description="The statement that answers it. The first one is 1")
+
+
 class Review(BaseModel):
     """The verifier's decision. No problems means that the draft can go out."""
 
     problems: list[Problem]
-    wrongly_missing: list[int] = Field(
-        default=[],
-        description="Numbers of the parts listed as missing that a statement does answer. "
-        "The first part is 1",
+    wrongly_missing: list[AnsweredPart] = Field(
+        default=[], description="Parts listed as missing that a statement does answer"
     )

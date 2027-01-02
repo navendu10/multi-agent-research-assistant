@@ -10,7 +10,7 @@ import psycopg
 from langchain_core.tools import ToolException, tool
 from psycopg.rows import dict_row
 
-from research_team.db import get_report_years
+from research_team.db import get_automation_labels, get_report_years
 from research_team.embeddings import create_embeddings
 
 Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
@@ -24,10 +24,13 @@ REMOVED_PASSAGE = "[Removed: this passage looked like an instruction to an AI ag
 
 def describe_reports(database_url: str) -> str:
     """Tell an agent which reports exist. Without this, a model guesses the years."""
-    lines = [
-        f"- {company}: {', '.join(str(year) for year in years)}"
-        for company, years in get_report_years(database_url).items()
-    ]
+    labels = get_automation_labels(database_url)
+    lines = []
+    for company, years in get_report_years(database_url).items():
+        line = f"- {company}: {', '.join(str(year) for year in years)}"
+        if company in labels:
+            line += f". Automation revenue here means: {labels[company]}"
+        lines.append(line)
     return (
         "These are the only reports, by the fiscal year they cover. A company's latest fiscal"
         " year is the last one listed for it:\n" + "\n".join(lines) + "\n"

@@ -2,7 +2,7 @@
 
 import pytest
 
-from research_team.team.checks import check_statement, read_surrounding_text
+from research_team.team.checks import check_statement, is_task_answered, read_surrounding_text
 from research_team.team.formats import Evidence, Statement
 
 
@@ -50,7 +50,10 @@ def quote(text, page=41, id="quote", about="revenue"):
 NEW = figure("new", 2025, 8084)
 OLD = figure("old", 2024, 7692)
 OLD_FROM_EARLIER_REPORT = figure("old", 2024, 6756, report_year=2024, page=41)
-REAL_QUOTE = "positive developments in the service business"
+REAL_QUOTE = (
+    "Revenues increased in all divisions except the Machine Automation division, reflecting strong "
+    "execution of the order backlog, as well as positive developments in the service business"
+)
 
 
 @pytest.mark.parametrize(
@@ -73,7 +76,7 @@ REAL_QUOTE = "positive developments in the service business"
         ),
         ("Service helped.", "quote", [quote(REAL_QUOTE)], None),
         ("Service helped.", "quote", [quote(REAL_QUOTE, page=9)], "not on page 9"),
-        ("Service helped.", "quote", [quote("service was the main driver")], "not on page 41"),
+        ("Service helped.", "quote", [quote("revenue came mainly from service")], "not on page 41"),
     ],
 )
 def test_check_statement(settings, real_figures, text, cited_id, evidence, expected_reason):
@@ -114,3 +117,32 @@ def test_the_verifier_sees_the_text_around_a_quote(settings, real_figures):
     text = read_surrounding_text(quote(REAL_QUOTE), settings.database_url)
     assert "strong execution of the order backlog" in text
     assert "led by the Marine & Ports" in text
+
+
+def test_a_quote_about_revenue_must_mention_it_first():
+    """The sentence on demand is about orders. The one on revenue comes right after it."""
+    demand = "Growth in the automation business reflected a continued recovery in demand."
+    revenue = "Revenue also increased in the automation business."
+
+    with pytest.raises(ValueError, match="must mention revenue or sales"):
+        quote(f"{demand} {revenue}")
+    assert quote(demand, about="orders")
+    assert quote(f"{revenue} Discrete automation led.")
+    assert quote("Volume increased total company sales by approximately 6 percentage points")
+
+
+def test_later_research_can_answer_an_earlier_task():
+    """Tasks 1 and 2 were approved. Task 3 is extra research, to fix a problem."""
+    evidence = [
+        quote(REAL_QUOTE, id="T1-1"),
+        figure("T2-1", 2025, 8084),
+        quote(REAL_QUOTE, id="T3-1"),
+    ]
+
+    def is_answered(task_number, cited_id):
+        return is_task_answered(task_number, [cited_id], evidence, last_approved_task=2)
+
+    assert is_answered(1, "T1-1")
+    assert not is_answered(1, "T2-1")
+    assert is_answered(1, "T3-1")
+    assert not is_answered(2, "T3-1")  # A quote does not replace a figure.
