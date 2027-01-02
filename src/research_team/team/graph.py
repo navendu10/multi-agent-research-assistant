@@ -13,11 +13,13 @@ import operator
 from typing import Annotated, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send, interrupt
 
-from research_team.team.agents import AgentRunner
+from research_team.run_log import TokenLimitReached
+from research_team.team.agents import AgentRunner, SearchLimit
 from research_team.team.answer import NOT_FOUND, write_answer
 from research_team.team.checks import (
     check_draft,
@@ -57,6 +59,7 @@ class TeamState(TypedDict, total=False):
     decision: str  # approve, change or reject
     requested_change: str
     evidence: Annotated[list[Evidence], operator.add]  # New evidence is added to the old.
+    unfinished: Annotated[list[int], operator.add]  # Tasks that reached a limit.
     draft: Draft
     problems: list[Problem]
     failed_checks: int
@@ -127,33 +130,46 @@ class ResearchTeam:
         return {"decision": answer["decision"], "requested_change": answer["comment"]}
 
     def research(self, request: ResearchRequest) -> TeamState:
+        number, agent = request["task_number"], request["task"].agent
+        evidence: list[Evidence] = []
+        unfinished = []
+        try:
+            self.gather_evidence(request, evidence)
+        except (TokenLimitReached, GraphRecursionError) as error:
+            # Keep what was found, so that the user still gets a partial answer.
+            self.log.add_step(agent, "not finished", f"task {number}: {error}")
+            unfinished = [number]
+        self.log.add_step(agent, "hand-off", f"task {number}: {len(evidence)} findings")
+        return {"evidence": evidence, "unfinished": unfinished}
+
+    def gather_evidence(self, request: ResearchRequest, evidence: list[Evidence]) -> None:
+        """Add what the agent finds to the evidence, and let it correct what fails a check."""
         task = request["task"]
+        search_limit = SearchLimit(self.runner.settings.max_searches_per_task, self.log)
         text = f"{task.instruction}\n\nExpected output: {task.expected_output}"
-        evidence = self.collect_evidence(request, text, first_number=1)
+        evidence += self.collect_evidence(request, text, search_limit, first_number=1)
         count = len(evidence)
 
         # Check the findings now, while the agent that found them can still correct them.
         rejected = self.reject_evidence(task.agent, evidence)
-        if rejected:
-            errors = "\n".join(f"{error}\n{to_json([item])}" for item, error in rejected)
-            text += (
-                f"\n\nFindings that are already accepted:\n{to_json(evidence)}"
-                f"\n\nFindings that failed their check:\n{errors}"
-                "\n\nReturn only corrections for the findings that failed, with any figures they "
-                "need. If you cannot correct one, leave it out."
-            )
-            evidence += self.collect_evidence(request, text, first_number=count + 1)
-            self.reject_evidence(task.agent, evidence)
-        self.log.add_step(
-            task.agent, "hand-off", f"task {request['task_number']}: {len(evidence)} findings"
+        if not rejected:
+            return
+        errors = "\n".join(f"{error}\n{to_json([item])}" for item, error in rejected)
+        text += (
+            f"\n\nFindings that are already accepted:\n{to_json(evidence)}"
+            f"\n\nFindings that failed their check:\n{errors}"
+            "\n\nReturn only corrections for the findings that failed, with any figures they "
+            "need. If you cannot correct one, leave it out."
         )
-        return {"evidence": evidence}
+        evidence += self.collect_evidence(request, text, search_limit, first_number=count + 1)
+        self.reject_evidence(task.agent, evidence)
 
     def collect_evidence(
-        self, request: ResearchRequest, text: str, first_number: int
+        self, request: ResearchRequest, text: str, search_limit: SearchLimit, first_number: int
     ) -> list[Evidence]:
         """Ask the agent for findings, and give each one an id."""
-        findings = self.runner.run(request["task"].agent, text, Findings).findings
+        agent = request["task"].agent
+        findings = self.runner.run(agent, text, Findings, search_limit).findings
         evidence = [
             Evidence(id=f"T{request['task_number']}-{number}", **finding.model_dump())
             for number, finding in enumerate(findings, start=first_number)
@@ -199,7 +215,9 @@ class ResearchTeam:
         # Code checks come first. If they fail, there is no need to pay for a model.
         problems = check_draft(draft, evidence, database_url)
         if draft.statements:
-            left_out = find_left_out_tasks(draft, evidence, state["approved_tasks"])
+            left_out = find_left_out_tasks(
+                draft, evidence, state["approved_tasks"], state["unfinished"]
+            )
             problems += [left_out] if left_out else []
         if draft.statements and not problems:
             cited_ids = {id for statement in draft.statements for id in statement.evidence_ids}
@@ -259,13 +277,27 @@ class ResearchTeam:
             self.log.finish("rejected", answer)
             return {"answer": answer}
 
-        answer = write_answer(state["draft"], state["evidence"], state["problems"])
+        unfinished = self.find_unfinished_tasks(state)
+        answer = write_answer(state["draft"], state["evidence"], state["problems"], unfinished)
         if answer == NOT_FOUND:
             status = "not found"
+        elif unfinished:
+            status = "partly finished"
         else:
             status = "finished with unverified claims" if state["problems"] else "verified"
         self.log.finish(status, answer)
         return {"answer": answer}
+
+    def find_unfinished_tasks(self, state: TeamState) -> dict[int, str]:
+        """Return the tasks that reached a limit and that the answer does not cover."""
+        cited_ids = [id for statement in state["draft"].statements for id in statement.evidence_ids]
+        tasks = state["approved_tasks"]
+        return {
+            number: tasks[number]
+            for number in state["unfinished"]
+            if number in tasks
+            and not is_task_answered(number, cited_ids, state["evidence"], max(tasks))
+        }
 
     # The choices between steps
 

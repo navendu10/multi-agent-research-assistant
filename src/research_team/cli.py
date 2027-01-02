@@ -14,7 +14,12 @@ import sys
 
 from pydantic import ValidationError
 
-from research_team.comparison import VERSIONS, describe_comparison, get_result
+from research_team.comparison import (
+    VERSIONS,
+    describe_comparison,
+    find_outdated_evidence,
+    get_result,
+)
 from research_team.config import Settings
 from research_team.db import count_passages, create_tables, get_company_names
 from research_team.embeddings import MODEL_NAME, create_embeddings
@@ -177,6 +182,11 @@ def run_score(version: str, again: list[int] | None) -> bool:
         return False
 
     questions = load_questions()
+    outdated = find_outdated_evidence(questions, settings)
+    if outdated:
+        print("FAILED  The agreed answers do not match the loaded reports:")
+        print("\n".join(f"        {problem}" for problem in outdated))
+        return False
     if again == []:
         again = [question.id for question in questions]
     left_to_ask = list(again or [])

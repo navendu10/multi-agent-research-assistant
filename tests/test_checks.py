@@ -122,6 +122,11 @@ def test_a_reason_for_orders_does_not_explain_revenue(settings, real_figures):
     evidence["revenue"] = revenue
     assert check_statement(statement, evidence, settings.database_url)[0] == "wording"
 
+    # A change in what the figure includes can explain revenue too.
+    evidence["scope"] = quote(REAL_QUOTE, id="scope", about="scope")
+    statement.evidence_ids = ["scope"]
+    assert check_statement(statement, evidence, settings.database_url) is None
+
     statement.evidence_ids = ["revenue"]
     assert check_statement(statement, evidence, settings.database_url) is None
 
@@ -140,6 +145,7 @@ def test_a_quote_about_revenue_must_mention_it_first():
     with pytest.raises(ValueError, match="must mention revenue or sales"):
         quote(f"{demand} {revenue}")
     assert quote(demand, about="orders")
+    assert quote("The segment now includes the Machine Automation division.", about="scope")
     assert quote(f"{revenue} Discrete automation led.")
     assert quote("Volume increased total company sales by approximately 6 percentage points")
 

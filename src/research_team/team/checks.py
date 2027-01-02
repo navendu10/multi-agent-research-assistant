@@ -30,15 +30,19 @@ def check_draft(draft: Draft, evidence: list[Evidence], database_url: str) -> li
 
 
 def find_left_out_tasks(
-    draft: Draft, evidence: list[Evidence], tasks: dict[int, str]
+    draft: Draft, evidence: list[Evidence], tasks: dict[int, str], unfinished: list[int]
 ) -> Problem | None:
-    """Every task that the user approved must be answered or listed as missing."""
+    """Every task that the user approved must be answered or listed as missing.
+
+    Code lists the unfinished tasks itself, so the writer does not have to.
+    """
     cited_ids = [id for statement in draft.statements for id in statement.evidence_ids]
     listed_as_missing = {part.task_number for part in draft.missing}
     left_out = [
         f"task {number} ({instruction})"
         for number, instruction in tasks.items()
         if number not in listed_as_missing
+        and number not in unfinished
         and not is_task_answered(number, cited_ids, evidence, last_approved_task=max(tasks))
     ]
     if not left_out:
@@ -111,13 +115,16 @@ def check_statement(
 
 
 def find_wrong_reasons(statement: Statement, cited: list[Evidence]) -> str | None:
-    """A reason for higher orders, or for a growing market, does not explain revenue."""
+    """A reason for higher orders, or for a growing market, does not explain revenue.
+
+    A change in what a figure includes ("scope") can explain a change in any result.
+    """
     if statement.explains is None:
         return None
     wrong = [
         f"{item.id} is about {item.about}"
         for item in cited
-        if item.kind == "quote" and item.about != statement.explains
+        if item.kind == "quote" and item.about not in (statement.explains, "scope")
     ]
     return (
         f"The statement explains {statement.explains}, but {', '.join(wrong)}." if wrong else None
@@ -143,7 +150,7 @@ def find_evidence_error(
 def check_quote(item: Evidence, database_url: str) -> str | None:
     if not item.quote or len(item.quote) < SHORTEST_QUOTE:
         return "The quote is missing or too short to check."
-    page_text = read_page(database_url, item)
+    page_text = read_page(database_url, item.company, item.report_year, item.page)
     if simplify(item.quote) not in simplify(page_text):
         return f"The quote is not on page {item.page} of the {item.report_year} report."
     return None
@@ -282,22 +289,36 @@ def to_number(text: str) -> float:
 
 def read_surrounding_text(item: Evidence, database_url: str) -> str:
     """Return the quote with the text around it, so the verifier can see what it is about."""
-    page_text = " ".join(read_page(database_url, item).split())
+    page_text = " ".join(read_page(database_url, item.company, item.report_year, item.page).split())
     start = simplify(page_text).find(simplify(item.quote))
     return page_text[
         max(0, start - TEXT_AROUND_QUOTE) : start + len(item.quote) + TEXT_AROUND_QUOTE
     ]
 
 
-def read_page(database_url: str, item: Evidence) -> str:
+def read_page(database_url: str, company: str, report_year: int, page: int) -> str:
+    """Return the text of one page, or nothing if the report has no such page."""
     sql = """
         SELECT passages.text FROM passages JOIN reports ON reports.id = passages.report_id
         WHERE reports.company_id = %s AND reports.fiscal_year = %s AND passages.page = %s
         ORDER BY passages.id
     """
     with psycopg.connect(database_url) as connection:
-        rows = connection.execute(sql, (item.company, item.report_year, item.page)).fetchall()
+        rows = connection.execute(sql, (company, report_year, page)).fetchall()
     return "\n".join(row[0] for row in rows)
+
+
+def read_report(database_url: str, company: str, report_year: int) -> list[str]:
+    """Return the text of each page of a report."""
+    sql = """
+        SELECT string_agg(passages.text, E'\\n' ORDER BY passages.id)
+        FROM passages JOIN reports ON reports.id = passages.report_id
+        WHERE reports.company_id = %s AND reports.fiscal_year = %s
+        GROUP BY passages.page ORDER BY passages.page
+    """
+    with psycopg.connect(database_url) as connection:
+        rows = connection.execute(sql, (company, report_year)).fetchall()
+    return [row[0] for row in rows]
 
 
 def simplify(text: str) -> str:

@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # "keyword" matches words. "both" also matches meaning, which finds more but needs embeddings.
     search_mode: Literal["both", "keyword"] = "both"
 
+    # How often an agent may search for one task. Each search makes the next one cost more, because
+    # the agent reads everything again. Raise this if answers often come back incomplete.
+    max_searches_per_task: int = Field(default=5, gt=0)
+
     # A run stops when it has used this many tokens, to limit what one question can cost.
     max_tokens_per_run: int = 200_000
 

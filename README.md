@@ -71,6 +71,7 @@ Each agent has one job and only the tools that job needs:
 The main design choices:
 
 - **Code checks before the model does.** Code confirms that each quote is on its page, each figure is in the checked table, each calculation repeats, and each number in the answer has a source. It also rejects a reason for one result, such as orders, given as the reason for another, such as revenue. A draft that leaves out a part of the approved plan goes back to the writer. Evidence that fails its check goes back to the agent that found it, and never reaches the writer. The verifier's model then judges only the meaning.
+- **A stuck agent cannot use up the whole run.** Each task has a limited number of searches, and research stops while there are still tokens left to write. The answer then lists what was not finished. `MAX_SEARCHES_PER_TASK` and `MAX_TOKENS_PER_RUN` set the limits.
 - **Growth must come from one report.** This stops the restatement mistake described above.
 - **Agents hand over fixed fields, not free text.** See [`formats.py`](src/research_team/team/formats.py).
 - **Tools for data run as separate MCP servers.** One searches the reports and one looks up figures. They never receive the model key, and other agents could use them unchanged. The calculator needs no data, so it stays an ordinary function.
@@ -112,7 +113,7 @@ flowchart LR
 
 The agent team's target is at least 36 correct answers out of 40.
 
-Code marks the answers, so the same answer always gets the same mark. An answer is correct when it gives the agreed numbers, cites the right pages and mentions the required points.
+Code marks the answers, so the same answer always gets the same mark. An answer is correct when it gives the agreed numbers, cites a page that shows the agreed evidence and mentions the required points. The evidence is a sentence or a figure, not a page number, so any page that shows it counts.
 
 ## Getting started
 

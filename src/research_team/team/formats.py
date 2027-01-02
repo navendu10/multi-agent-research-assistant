@@ -13,6 +13,8 @@ from research_team.tools import Calculation, Company
 
 # The results that reports explain. "market" is how the whole industry did, not the company.
 Result = Literal["revenue", "profit", "orders", "market", "other"]
+# What a quote is about can also be "scope": what a figure includes, such as a moved division.
+Topic = Result | Literal["scope"]
 
 REVENUE_WORDS = re.compile(r"\b(revenues?|sales)\b", re.IGNORECASE)
 SENTENCE_END = re.compile(r"[.!?]\s+")
@@ -54,10 +56,11 @@ class Finding(BaseModel):
     value: float | None = Field(None, description="Required for figures and calculations")
     unit: str | None = Field(None, description="Such as 'EUR million' or 'percent'")
     quote: str | None = Field(None, description="Required for quotes: the exact words")
-    about: Result | None = Field(
+    about: Topic | None = Field(
         None,
         description="Required for quotes: the result that the quoted words describe or explain. "
-        "Read the whole paragraph to decide. Demand or orders are not revenue",
+        "Read the whole paragraph to decide. Demand or orders are not revenue. Use scope for a "
+        "change in what a figure includes, such as a division that moved to another segment",
     )
     calculation: CalculationStep | None = Field(None, description="Required for calculations")
 
@@ -77,7 +80,8 @@ class Finding(BaseModel):
             if not REVENUE_WORDS.search(first_sentence):
                 raise ValueError(
                     "A quote about revenue must mention revenue or sales in its first sentence. "
-                    "Quote a sentence that does, or change what the quote is about."
+                    "Quote a sentence that does, or change what the quote is about. If it says "
+                    "what a figure includes, such as a division that moved, use scope."
                 )
         return self
 

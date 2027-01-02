@@ -5,12 +5,15 @@ It cannot judge the meaning of a sentence. A person should still read the answer
 """
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict
 
 from research_team.config import PROJECT_FOLDER
+from research_team.team.checks import simplify
+from research_team.tools import Company
 
 TUNING_QUESTIONS = PROJECT_FOLDER / "questions" / "tuning.yaml"
 
@@ -26,6 +29,24 @@ NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s*(?:billion|bn)\b)?", re.IGNORECASE
 LARGEST_DIFFERENCE = 0.01
 
 
+# Returns the text of a page. It is given the company, the report's year and the page number.
+ReadPage = Callable[[str, int, int], str]
+
+
+class PageEvidence(BaseModel):
+    """What a cited page must show. This is not a page number, so any page that shows it counts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company: Company
+    report: int
+    text: list[str]
+
+    def is_shown_in(self, page_text: str) -> bool:
+        page_text = simplify(page_text)
+        return all(simplify(words) in page_text for words in self.text)
+
+
 class Question(BaseModel):
     """One test question. questions/tuning.yaml explains the fields."""
 
@@ -35,7 +56,7 @@ class Question(BaseModel):
     question: str
     answer: str
     numbers: list[float] = []
-    pages: list[int | list[int]] = []
+    evidence: list[PageEvidence] = []
     mentions: list[str | list[str]] = []
     wrong: list[float] = []
 
@@ -44,7 +65,7 @@ def load_questions(file: Path = TUNING_QUESTIONS) -> list[Question]:
     return [Question(**entry) for entry in yaml.safe_load(file.read_text(encoding="utf-8"))]
 
 
-def find_mistakes(question: Question, answer: str) -> list[str]:
+def find_mistakes(question: Question, answer: str, read_page: ReadPage) -> list[str]:
     """Return what is wrong with the answer. An empty list means that it is correct."""
     # The team marks a paragraph that failed its checks. Such a paragraph earns nothing.
     paragraphs = answer.split("\n\n")
@@ -62,10 +83,13 @@ def find_mistakes(question: Question, answer: str) -> list[str]:
     for number in question.wrong:
         if contains_number(statements, number):
             mistakes.append(f"the number {number:,g} is wrong here")
-    for choices in question.pages:
-        choices = choices if isinstance(choices, list) else [choices]
-        if not cited_pages.intersection(choices):
-            mistakes.append(f"page {' or '.join(map(str, choices))} is not cited")
+    for item in question.evidence:
+        pages = [read_page(item.company, item.report, page) for page in cited_pages]
+        if not any(item.is_shown_in(page) for page in pages):
+            mistakes.append(
+                f"no cited page of the {item.report} report of {item.company} shows: "
+                f"{' and '.join(item.text)}"
+            )
     for choices in question.mentions:
         choices = choices if isinstance(choices, list) else [choices]
         if not any(choice.lower() in statements.lower() for choice in choices):

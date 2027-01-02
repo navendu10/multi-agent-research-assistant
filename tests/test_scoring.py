@@ -10,13 +10,24 @@ GROWTH = Question(
     question="How fast did sales grow?",
     answer="7.8%",
     numbers=[7.756],
-    pages=[[20, 24]],
+    evidence=[{"company": "rockwell", "report": 2026, "text": ["Total sales", "8,989"]}],
     mentions=[["price", "pricing"]],
 )
 GOOD_ANSWER = (
     "Sales grew 7.8%, helped by pricing. [1]\n\n"
     "Sources\n[1] Rockwell Automation, 2026 report, page 24"
 )
+
+# Two pages show the same figure, and both are right. Page 25 mentions sales without it.
+PAGES = {
+    ("rockwell", 2026, 24): "Total\nsales 8,989 8,342",
+    ("rockwell", 2026, 77): "Total sales for the year were $8,989",
+    ("rockwell", 2026, 25): "Total sales grew",
+}
+
+
+def find(question, answer):
+    return find_mistakes(question, answer, lambda *page: PAGES.get(page, ""))
 
 
 @pytest.mark.parametrize(
@@ -37,41 +48,49 @@ def test_numbers_may_be_rounded_but_not_wrong(text, expected, found):
 
 
 def test_a_good_answer_has_no_mistakes():
-    assert find_mistakes(GROWTH, GOOD_ANSWER) == []
+    assert find(GROWTH, GOOD_ANSWER) == []
+
+
+def test_any_page_that_shows_the_evidence_is_right():
+    assert find(GROWTH, GOOD_ANSWER.replace("page 24", "page 77")) == []
 
 
 @pytest.mark.parametrize(
     ("old", "new", "mistake"),
     [
         ("7.8%", "6.1%", "the number 7.756 is missing"),
-        ("page 24", "page 25", "page 20 or 24 is not cited"),
+        (
+            "page 24",
+            "page 25",
+            "no cited page of the 2026 report of rockwell shows: Total sales and 8,989",
+        ),
         ("pricing", "volume", "it does not mention: price or pricing"),
     ],
 )
 def test_each_mistake_is_named(old, new, mistake):
-    assert find_mistakes(GROWTH, GOOD_ANSWER.replace(old, new)) == [mistake]
+    assert find(GROWTH, GOOD_ANSWER.replace(old, new)) == [mistake]
 
 
 def test_numbers_in_citations_and_sources_do_not_count_as_an_answer():
     question = Question(id=1, question="By how many points?", answer="6 and 3", numbers=[6, 3])
     answer = "It rose, see page 6. [3]\n\nSources\n[3] Calculated: add, 3 and 6"
-    assert len(find_mistakes(question, answer)) == 2
+    assert len(find(question, answer)) == 2
 
 
 def test_a_list_of_pages_is_read():
-    question = Question(id=1, question="Where?", answer="Two pages", pages=[24, 39])
-    assert find_mistakes(question, "See pages 24 and 39.") == []
+    answer = GOOD_ANSWER.replace("page 24", "pages 25, 30 and 77")
+    assert find(GROWTH, answer) == []
 
 
 def test_a_statement_that_was_not_verified_earns_nothing():
     answer = f"NOT VERIFIED: {GOOD_ANSWER}"
-    assert "the number 7.756 is missing" in find_mistakes(GROWTH, answer)
+    assert "the number 7.756 is missing" in find(GROWTH, answer)
 
 
 def test_an_old_figure_offered_as_the_new_year_is_wrong():
     question = load_questions()[8]
-    assert find_mistakes(question, "Not found in the reports.") == []
-    assert find_mistakes(question, "Not found in the reports, but it was 8,084.") == [
+    assert find(question, "Not found in the reports.") == []
+    assert find(question, "Not found in the reports, but it was 8,084.") == [
         "the number 8,084 is wrong here"
     ]
 
