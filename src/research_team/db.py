@@ -28,3 +28,9 @@ def get_report_years(database_url: str) -> dict[str, list[int]]:
             " FROM reports GROUP BY company_id ORDER BY company_id"
         ).fetchall()
     return dict(rows)
+
+
+def count_passages(database_url: str) -> tuple[int, int]:
+    """Return how many passages are loaded, and how many of them have an embedding."""
+    with psycopg.connect(database_url, connect_timeout=CONNECT_TIMEOUT_SECONDS) as connection:
+        return connection.execute("SELECT count(*), count(embedding) FROM passages").fetchone()

@@ -6,6 +6,7 @@ For each report listed in sources/reports.csv:
 3. Read the text of every page and cut it into short passages.
 4. Check every key figure in sources/figures.csv against the page it cites.
 5. Save the report, its passages and its figures together.
+6. Add an embedding to every passage, so that it can be found by its meaning.
 """
 
 import csv
@@ -18,6 +19,7 @@ import psycopg
 import pypdfium2
 
 from research_team.config import PROJECT_FOLDER, Settings
+from research_team.embeddings import create_embeddings
 
 SOURCES_FOLDER = PROJECT_FOLDER / "sources"
 PASSAGE_LENGTH = 1500  # Characters. Long enough to hold a small table with its heading.
@@ -189,3 +191,21 @@ def save_report(
             " %(value_millions)s, %(page)s)",
             [{**figure, "report_id": report_id} for figure in figures],
         )
+
+
+def add_embeddings(database_url: str) -> None:
+    """Add an embedding to every passage that has none."""
+    with psycopg.connect(database_url, autocommit=True) as connection:
+        passages = connection.execute(
+            "SELECT id, text FROM passages WHERE embedding IS NULL ORDER BY id"
+        ).fetchall()
+
+        embeddings = create_embeddings(text for _, text in passages)
+        for number, ((passage_id, _), embedding) in enumerate(
+            zip(passages, embeddings, strict=True), start=1
+        ):
+            connection.execute(
+                "UPDATE passages SET embedding = %s WHERE id = %s", (embedding, passage_id)
+            )
+            if number % 500 == 0 or number == len(passages):
+                print(f"Search by meaning: {number:,} of {len(passages):,} passages ready")

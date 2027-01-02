@@ -20,13 +20,13 @@ SERVERS = ["research_team.servers.documents", "research_team.servers.figures"]
 
 
 @contextmanager
-def open_server_tools(database_url: str) -> Iterator[list[BaseTool]]:
+def open_server_tools(settings: Settings) -> Iterator[list[BaseTool]]:
     """Start the servers and return their tools. The servers stop when the "with" block ends."""
     # The MCP library is asynchronous and our agents are not. The portal runs the library in a
     # background thread, and lets ordinary code call it.
     with start_blocking_portal() as portal:
         documents, figures = (
-            portal.wrap_async_context_manager(connect(server, database_url)) for server in SERVERS
+            portal.wrap_async_context_manager(connect(server, settings)) for server in SERVERS
         )
         with documents as documents_session, figures as figures_session:
             tools = []
@@ -46,11 +46,10 @@ def open_server_tools(database_url: str) -> Iterator[list[BaseTool]]:
 
 
 @asynccontextmanager
-async def connect(server: str, database_url: str):
-    # The server gets only the database address. It never sees the key of the language model.
-    command = StdioServerParameters(
-        command=sys.executable, args=["-m", server], env={"DATABASE_URL": database_url}
-    )
+async def connect(server: str, settings: Settings):
+    # The server gets only these two settings. It never sees the key of the language model.
+    environment = {"DATABASE_URL": settings.database_url, "SEARCH_MODE": settings.search_mode}
+    command = StdioServerParameters(command=sys.executable, args=["-m", server], env=environment)
     async with stdio_client(command) as (read, write), ClientSession(read, write) as session:
         await session.initialize()
         yield session
@@ -78,3 +77,7 @@ def make_agent_tool(tool: Tool, session: ClientSession, portal: BlockingPortal) 
 def get_database_url() -> str:
     """Used by the servers. DATABASE_URL is missing when a server is started by hand."""
     return os.environ.get("DATABASE_URL") or Settings().database_url
+
+
+def get_search_mode() -> str:
+    return os.environ.get("SEARCH_MODE") or Settings().search_mode

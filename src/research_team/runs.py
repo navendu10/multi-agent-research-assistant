@@ -51,6 +51,7 @@ def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
         question=question,
         version="single_agent",
         model=settings.model_name,
+        search=settings.search_mode,
         instructions_version=instructions_version,
         skills="off",
     )
@@ -59,7 +60,7 @@ def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
         return log.run_id, REFUSED_QUESTION
 
     try:
-        with open_server_tools(settings.database_url) as server_tools:
+        with open_server_tools(settings) as server_tools:
             tools = [*server_tools, calculate]
             tool_names = {tool.name for tool in tools}
             recorder = AgentRecorder(log, "single_agent", tool_names, settings.max_tokens_per_run)
@@ -115,7 +116,7 @@ def continue_team_run(
 
     get_model = get_model or (lambda agent_name: get_chat_model(settings, agent_name))
     with (
-        open_server_tools(settings.database_url) as server_tools,
+        open_server_tools(settings) as server_tools,
         open_graph(
             settings,
             AgentRunner(settings, log, get_model, use_skills, [*server_tools, calculate]),
@@ -169,6 +170,7 @@ def describe_versions(settings: Settings, use_skills: bool) -> dict[str, str]:
     skills = [get_skill(agent_name) for agent_name in SKILL_FOR_AGENT] if use_skills else []
     return {
         "model": settings.model_name,
+        "search": settings.search_mode,
         "instructions_version": get_instructions_version(),
         "skills": ", ".join(f"{skill.name} {skill.version}" for skill in skills) or "off",
     }

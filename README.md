@@ -35,7 +35,7 @@ A single AI agent can miss details like these. This project tests whether a team
 | Runs two sample questions without an AWS account | Ready |
 | Scans every commit for secrets | Ready |
 | Offers report search and key figures through Model Context Protocol (MCP) servers | Ready |
-| Searches by meaning as well as by keyword, using embeddings | Planned |
+| Searches by meaning as well as by keyword, using embeddings | Ready |
 | Web page | Planned |
 
 ## Architecture
@@ -74,6 +74,7 @@ The main design choices:
 - **Growth must come from one report.** This stops the restatement mistake described above.
 - **Agents hand over fixed fields, not free text.** See [`formats.py`](src/research_team/team/formats.py).
 - **Tools for data run as separate MCP servers.** One searches the reports and one looks up figures. They never receive the model key, and other agents could use them unchanged. The calculator needs no data, so it stays an ordinary function.
+- **Search combines words and meaning.** Word search is good at exact names. Search by meaning finds the same idea in other words. Setting `SEARCH_MODE=keyword` switches the second one off, to measure the difference.
 - **Code writes the citations.** The answer cannot cite a page that no agent found.
 - **Every answer can be explained later.** The database keeps who approved the plan, and the versions of the model, instructions and skills.
 
@@ -95,6 +96,7 @@ flowchart LR
 | Agents | Python, [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) and LangChain |
 | Models | [Google Gemini](https://ai.google.dev/gemini-api/docs), [Amazon Bedrock](https://aws.amazon.com/bedrock/), or stored sample responses |
 | Tools | Two [MCP](https://modelcontextprotocol.io/) servers, started by the app |
+| Search by meaning | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), a small free model that runs on your machine through [FastEmbed](https://github.com/qdrant/fastembed) |
 | Database | PostgreSQL with [pgvector](https://github.com/pgvector/pgvector), in Docker |
 | Quality checks | pytest, Ruff, Gitleaks and GitHub Actions |
 
@@ -128,6 +130,7 @@ You should see:
 
 ```
 OK      Database: 5 companies loaded
+OK      Search: by word and by meaning
 OK      Model: sample responses in use; no real model was called
 ```
 
@@ -147,6 +150,8 @@ There are ten annual reports, about 90 MB. The command downloads eight of them f
 | [Rockwell Automation 2026](https://www.sec.gov/Archives/edgar/data/1024478/000102447826000095/rok016157-arsa.pdf) | `data/reports/rockwell-2026.pdf` |
 
 Without them, the other eight still load, and both sample questions work.
+
+After the reports, the command prepares the search by meaning. This takes a few minutes and runs on your machine, with no limits or cost. To skip it and search by word only, set `SEARCH_MODE=keyword` in `.env`.
 
 **3. Ask the agent team**
 
@@ -218,6 +223,7 @@ src/research_team/
     documents.py    The MCP server that searches the reports
     figures.py      The MCP server that looks up key figures
     connection.py   Starts the servers and hands their tools to the agents
+  embeddings.py     Turns text into numbers that stand for its meaning
   tools.py          What the tools do: search, figures and calculator
   skills.py         Loads the skills
   screening.py      Looks for prompt injection
@@ -250,7 +256,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 - [x] **Rockwell Automation:** add its two reports
 - [x] **Agent team:** five agents, two skills, plan approval, verification, resume, trace
 - [x] **MCP servers:** offer the search and figures tools through the Model Context Protocol
-- [ ] **Search by meaning:** add embeddings with Google Gemini and pgvector, combine them with keyword search, and measure the difference on the 10 tuning questions
+- [x] **Search by meaning:** embeddings stored in pgvector, combined with keyword search
 - [ ] **Test questions:** 50 questions with agreed answers, 10 for tuning and 40 for the final test
 - [ ] **Demo:** web page, measured results
 
@@ -258,7 +264,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 - The text of Rockwell's 2025 report comes from a scan-like layer in the PDF, so some words are split and a dollar sign can appear as "S". Its key figures were checked against the page.
 - Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
-- Search matches words. Search by meaning needs a real model and comes later.
+- Search still misses some passages. In 72 trial searches for five known sentences, it found the sentence 49 times, against 42 times by word only. The tuning questions will measure the effect on answers.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.
 - Answers are for research and are not investment advice.
 

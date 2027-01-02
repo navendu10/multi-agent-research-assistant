@@ -15,6 +15,7 @@ def describe_run(settings: Settings, run_id: str) -> str | None:
         f"Status:        {run['status']}",
         f"Version:       {run['version']}",
         f"Model:         {run['model']}",
+        f"Search:        {run['search']}",
         f"Instructions:  {run['instructions_version']}",
         f"Skills:        {run['skills']}",
     ]

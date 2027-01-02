@@ -9,6 +9,7 @@ authors = [{ name = "Navendu Vyas" }]
 requires-python = ">=3.12"
 dependencies = [
     "botocore[crt]>=1.45.10,<2", # The "crt" part lets the app use a sign-in made by `aws login`.
+    "fastembed<1",
     "langchain>=1,<2",
     "langchain-aws>=1.10,<2",
     "langchain-core>=1,<2",

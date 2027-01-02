@@ -7,7 +7,7 @@ from research_team.servers.connection import open_server_tools
 
 def test_the_servers_offer_their_tools_and_close_after_an_error(settings, real_figures):
     with pytest.raises(ConnectionError, match="The model is down"):
-        with open_server_tools(settings.database_url) as tools:
+        with open_server_tools(settings) as tools:
             search_reports, get_figures = tools
             assert search_reports.name == "search_reports"
             figures = get_figures.invoke({"company": "abb", "metric": "automation_revenue"})
