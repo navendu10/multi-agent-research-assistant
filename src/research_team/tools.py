@@ -1,53 +1,23 @@
-"""The three tools an agent can use: search the reports, look up figures, and calculate.
+"""What the tools do: search the reports, look up figures, and calculate.
 
-The text under each tool's name is sent to the model. It tells the model when to use the tool.
+The MCP servers in servers/ offer the search and the figures to the agents. The calculator needs
+no data, so agents use it directly.
 """
 
 from typing import Literal
 
 import psycopg
-from langchain_core.tools import BaseTool, ToolException, tool
+from langchain_core.tools import ToolException, tool
 from psycopg.rows import dict_row
 
 from research_team.db import get_report_years
-from research_team.screening import looks_like_injection
 
 Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
 Metric = Literal["group_revenue", "automation_revenue", "automation_profit"]
 Calculation = Literal["add", "subtract", "multiply", "divide", "percent_change"]
 
-PASSAGES_PER_SEARCH = 5
+PASSAGES_PER_SEARCH = 8
 REMOVED_PASSAGE = "[Removed: this passage looked like an instruction to an AI agent]"
-
-
-def make_tools(database_url: str) -> list[BaseTool]:
-    """Create the tools for one database."""
-
-    @tool
-    def search_reports(question: str, company: Company, report_year: int) -> list[dict]:
-        """Search the text of one annual report. Use it for explanations, such as what drove a
-        result. report_year is the fiscal year the report is about. Each result has a page.
-        The search matches words. Use a few that the report itself would use, such as "automation
-        business revenue growth demand", and not "reasons" or "fiscal year"."""
-        years = get_report_years(database_url).get(company, [])
-        if report_year not in years:
-            raise ToolException(f"There is no {report_year} report for {company}. Use: {years}")
-
-        passages = find_passages(database_url, question, company, report_year)
-        for passage in passages:
-            if looks_like_injection(passage["text"]):
-                passage["text"] = REMOVED_PASSAGE
-        return passages
-
-    @tool
-    def get_figures(company: Company, metric: Metric) -> list[dict]:
-        """Look up a key figure for every year available, in millions. Use it for all revenue and
-        profit numbers. A year can appear twice if a later report restated it: compare years
-        using values from the same report. The label says what the company includes."""
-        return find_figures(database_url, company, metric)
-
-    search_reports.handle_tool_error = True
-    return [search_reports, get_figures, calculate]
 
 
 def describe_reports(database_url: str) -> str:

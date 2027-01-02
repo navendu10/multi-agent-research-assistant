@@ -19,7 +19,7 @@ from langgraph.types import Send, interrupt
 
 from research_team.team.agents import AgentRunner
 from research_team.team.answer import NOT_FOUND, write_answer
-from research_team.team.checks import check_draft
+from research_team.team.checks import check_draft, find_figure_page, read_surrounding_text
 from research_team.team.formats import Draft, Evidence, Findings, Plan, Problem, Review, Task
 
 MAXIMUM_REWORK_ROUNDS = 2
@@ -106,11 +106,16 @@ class ResearchTeam:
         task = request["task"]
         text = f"{task.instruction}\n\nExpected output: {task.expected_output}"
         findings = self.runner.run(task.agent, text, Findings).findings
+        database_url = self.runner.settings.database_url
 
         evidence = [
             Evidence(id=f"T{request['task_number']}-{number}", **finding.model_dump())
             for number, finding in enumerate(findings, start=1)
         ]
+        for item in evidence:
+            if item.kind == "figure":
+                # The table knows the page, so there is no need to trust the model with it.
+                item.page = find_figure_page(item, database_url)
         self.log.add_step(
             task.agent, "hand-off", f"task {request['task_number']}: {len(evidence)} findings"
         )
@@ -128,13 +133,21 @@ class ResearchTeam:
 
     def verify(self, state: TeamState) -> TeamState:
         draft, evidence = state["draft"], state["evidence"]
+        database_url = self.runner.settings.database_url
 
         # Code checks come first. If they fail, there is no need to pay for a model.
-        problems = check_draft(draft, evidence, self.runner.settings.database_url)
+        problems = check_draft(draft, evidence, database_url)
         if draft.statements and not problems:
+            cited_ids = {id for statement in draft.statements for id in statement.evidence_ids}
+            surrounding_texts = "\n\n".join(
+                f"{item.id}: {read_surrounding_text(item, database_url)}"
+                for item in evidence
+                if item.kind == "quote" and item.id in cited_ids
+            )
             request = (
                 f"{state['question']}\n\nStatements:\n{draft.model_dump_json()}"
                 f"\n\nEvidence:\n{to_json(evidence)}"
+                f"\n\nReport text around each quote:\n{surrounding_texts}"
             )
             problems = self.runner.run("verifier", request, Review).problems
         elif evidence and not draft.statements and not state.get("failed_checks"):

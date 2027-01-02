@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from research_team.config import Settings
 from research_team.run_log import AgentRecorder, RunLog
 from research_team.skills import get_skill, make_skill_tool
-from research_team.tools import describe_reports, make_tools
+from research_team.tools import describe_reports
 
 SHARED_RULES = """\
 You are one agent in a team that answers questions about industrial automation companies: \
@@ -59,6 +59,8 @@ You are the writer. Answer the question using only the evidence you are given.
     "verifier": """\
 You are the verifier. Decide whether each statement is fully supported by the evidence it cites. \
 The numbers, quotes and pages have already been checked by code. Judge the meaning.
+- Read the report text around each quote. Check that the quote is about the measure, business \
+and year in the statement. For example, a reason for higher orders does not explain revenue.
 """,
 }
 
@@ -85,6 +87,7 @@ class AgentRunner:
     log: RunLog
     get_model: Callable[[str], BaseChatModel]
     use_skills: bool
+    tools: list[BaseTool]  # Every tool of the team. Each agent gets only its own.
 
     def run[Output: BaseModel](
         self, agent_name: str, request: str, output_format: type[Output]
@@ -121,8 +124,7 @@ class AgentRunner:
         return result["structured_response"]
 
     def get_tools(self, agent_name: str) -> list[BaseTool]:
-        all_tools = make_tools(self.settings.database_url)
-        return [tool for tool in all_tools if tool.name in TOOLS_FOR_AGENT[agent_name]]
+        return [tool for tool in self.tools if tool.name in TOOLS_FOR_AGENT[agent_name]]
 
 
 def get_instructions_version() -> str:
