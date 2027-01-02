@@ -6,6 +6,7 @@ research-team ask "question"          Ask the single agent.
 research-team ask --team "question"   Ask the agent team. Add --no-skills to switch skills off.
 research-team resume RUN_ID           Continue a team run that stopped.
 research-team trace RUN_ID            Show every step of a run.
+research-team score                   Ask the team the test questions and mark its answers.
 """
 
 import argparse
@@ -13,12 +14,20 @@ import sys
 
 from pydantic import ValidationError
 
+from research_team.comparison import VERSIONS, describe_comparison, get_result
 from research_team.config import Settings
 from research_team.db import count_passages, create_tables, get_company_names
 from research_team.embeddings import MODEL_NAME, create_embeddings
 from research_team.loading import add_embeddings, load_all_reports
 from research_team.models import MissingRecording, get_chat_model
-from research_team.runs import RunError, ask_the_single_agent, continue_team_run, start_team_run
+from research_team.runs import (
+    RateLimitReached,
+    RunError,
+    ask_the_single_agent,
+    continue_team_run,
+    start_team_run,
+)
+from research_team.scoring import load_questions
 from research_team.trace import describe_run
 
 READY_PROMPT = "Reply with the single word: ready"
@@ -38,6 +47,15 @@ def main() -> None:
     resume_command.add_argument("run_id")
     trace_command = commands.add_parser("trace", help="show every step of a run")
     trace_command.add_argument("run_id")
+    score_command = commands.add_parser("score", help="ask the test questions, mark the answers")
+    score_command.add_argument("--version", choices=VERSIONS, default="team")
+    score_command.add_argument(
+        "--again",
+        nargs="*",
+        type=int,
+        metavar="NUMBER",
+        help="ask these questions again instead of using saved answers; without numbers, all",
+    )
     arguments = parser.parse_args()
 
     if arguments.command == "setup":
@@ -49,6 +67,8 @@ def main() -> None:
         succeeded = check_reports(settings) and run_team(arguments.run_id, settings)
     elif arguments.command == "trace":
         succeeded = run_trace(arguments.run_id)
+    elif arguments.command == "score":
+        succeeded = run_score(arguments.version, arguments.again)
     elif arguments.team:
         settings = Settings()
         succeeded = check_reports(settings)
@@ -94,7 +114,7 @@ def run_ask(question: str) -> bool:
         print(SAMPLE_NOTICE)
     try:
         run_id, answer = ask_the_single_agent(question, settings)
-    except MissingRecording as error:
+    except (RunError, MissingRecording) as error:
         print(f"FAILED  {error}")
         return False
 
@@ -145,6 +165,40 @@ def ask_about_plan(plan: list[dict]) -> tuple[str, str]:
     if reply.lower() == "stop":
         return "reject", ""
     return "change", reply
+
+
+def run_score(version: str, again: list[int] | None) -> bool:
+    """Ask one version all the test questions, and compare it with the other versions."""
+    settings = Settings()
+    if settings.model_mode == "recorded":
+        print("FAILED  The test questions need a real model. See the README.")
+        return False
+    if not check_reports(settings):
+        return False
+
+    questions = load_questions()
+    if again == []:
+        again = [question.id for question in questions]
+    left_to_ask = list(again or [])
+
+    for question in questions:
+        print(f"\n{question.id}. {question.question}")
+        try:
+            result = get_result(question, version, settings, ask_again=question.id in left_to_ask)
+        except RateLimitReached:
+            numbers = "".join(f" {number}" for number in left_to_ask)
+            print("\nThe model's request limit was reached. The answers so far are saved.")
+            print(f"To continue later: research-team score --version {version}", end="")
+            print(f" --again{numbers}" if left_to_ask else "")
+            return False
+        if question.id in left_to_ask:
+            left_to_ask.remove(question.id)
+
+        print("   Correct" if not result.mistakes else f"   Wrong: {'; '.join(result.mistakes)}")
+        print(f"   Read the answer: research-team trace {result.run['id']}")
+
+    print(f"\n{describe_comparison(questions, settings)}")
+    return True
 
 
 def run_trace(run_id: str) -> bool:

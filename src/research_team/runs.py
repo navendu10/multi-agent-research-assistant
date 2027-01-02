@@ -10,6 +10,7 @@ from langchain_core.exceptions import ModelRateLimitError
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.errors import GraphRecursionError
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
@@ -35,6 +36,10 @@ class RunError(Exception):
     """A run cannot continue. The message says why."""
 
 
+class RateLimitReached(RunError):
+    """The model accepts no more requests for now."""
+
+
 @dataclass
 class Progress:
     """Where a run is now. It has either a plan that needs a decision, or an answer."""
@@ -45,15 +50,11 @@ class Progress:
 
 def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
     """Return the run id and the answer."""
-    instructions_version = hashlib.sha256(single_agent.INSTRUCTIONS.encode()).hexdigest()[:8]
     log = RunLog.start(
         settings.database_url,
         question=question,
         version="single_agent",
-        model=settings.model_name,
-        search=settings.search_mode,
-        instructions_version=instructions_version,
-        skills="off",
+        **describe_single_agent_versions(settings),
     )
     if looks_like_injection(question):
         log.finish("refused", REFUSED_QUESTION)
@@ -67,6 +68,15 @@ def ask_the_single_agent(question: str, settings: Settings) -> tuple[str, str]:
             messages = single_agent.ask_single_agent(
                 question, get_chat_model(settings), tools, settings.database_url, recorder
             )
+    except (TokenLimitReached, GraphRecursionError) as error:
+        answer = f"Gave up: {error}"
+        log.finish("gave up", answer)
+        return log.run_id, answer
+    except ModelRateLimitError as error:
+        log.finish("stopped", f"Stopped: {error}")
+        raise RateLimitReached(
+            "The model's request limit was reached. Wait, then ask again."
+        ) from error
     except Exception as error:
         log.finish("stopped", f"Stopped: {error}")
         raise
@@ -81,7 +91,7 @@ def start_team_run(question: str, settings: Settings, use_skills: bool = True) -
         settings.database_url,
         question=question,
         version="team",
-        **describe_versions(settings, use_skills),
+        **describe_team_versions(settings, use_skills),
     )
     if looks_like_injection(question):
         log.finish("refused", REFUSED_QUESTION)
@@ -109,7 +119,7 @@ def continue_team_run(
 
     # One answer must come from one set of versions, or its log would be wrong.
     use_skills = run["skills"] != "off"
-    for name, current in describe_versions(settings, use_skills).items():
+    for name, current in describe_team_versions(settings, use_skills).items():
         if run[name] != current:
             label = name.replace("_", " ")
             raise RunError(f"The {label} changed since this run started. Ask the question again.")
@@ -147,7 +157,7 @@ def continue_team_run(
                 f"Stopped: {error}. Raise MAX_TOKENS_PER_RUN and resume to continue."
             ) from error
         except ModelRateLimitError as error:
-            raise RunError(
+            raise RateLimitReached(
                 "The model's request limit was reached. The run is saved. Wait, then resume it."
             ) from error
 
@@ -166,7 +176,16 @@ def open_graph(settings: Settings, runner: AgentRunner) -> Iterator[CompiledStat
         yield ResearchTeam(runner).build(checkpointer)
 
 
-def describe_versions(settings: Settings, use_skills: bool) -> dict[str, str]:
+def describe_single_agent_versions(settings: Settings) -> dict[str, str]:
+    return {
+        "model": settings.model_name,
+        "search": settings.search_mode,
+        "instructions_version": hashlib.sha256(single_agent.INSTRUCTIONS.encode()).hexdigest()[:8],
+        "skills": "off",
+    }
+
+
+def describe_team_versions(settings: Settings, use_skills: bool) -> dict[str, str]:
     skills = [get_skill(agent_name) for agent_name in SKILL_FOR_AGENT] if use_skills else []
     return {
         "model": settings.model_name,

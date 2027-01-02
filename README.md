@@ -112,6 +112,8 @@ flowchart LR
 
 The agent team's target is at least 36 correct answers out of 40.
 
+Code marks the answers, so the same answer always gets the same mark. An answer is correct when it gives the agreed numbers, cites the right pages and mentions the required points.
+
 ## Getting started
 
 You need [Docker](https://docs.docker.com/get-started/get-docker/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). You don't need an AWS account to try the sample question.
@@ -204,6 +206,18 @@ To see costs in the trace, set `INPUT_TOKEN_PRICE` and `OUTPUT_TOKEN_PRICE` to y
 
 Keep the Gemini key only in `.env`, which Git ignores. Never put AWS keys in this repository or in `.env`.
 
+### Ask the test questions
+
+With a real model, this asks the team the 10 tuning questions in [`questions/tuning.yaml`](questions/tuning.yaml), marks each answer and prints a table that compares the versions:
+
+```sh
+uv run research-team score
+uv run research-team score --version single
+uv run research-team score --version team-without-skills
+```
+
+Plans are approved automatically here, and the log says so. Saved answers are used again, so a test that reaches the free tier's limit continues where it stopped. After a change to the code, add `--again` to ask all the questions again, or `--again 3 7` for only some.
+
 ## Project structure
 
 Start with `team/graph.py`. It shows the whole path a question takes, and each step calls one of the other files.
@@ -219,6 +233,8 @@ src/research_team/
     checks.py       The checks done in code
     answer.py       Writes the final answer with its citations
   single_agent.py   The single agent and its instructions
+  comparison.py     Asks the test questions and compares the versions
+  scoring.py        Marks an answer to a test question
   servers/
     documents.py    The MCP server that searches the reports
     figures.py      The MCP server that looks up key figures
@@ -236,6 +252,7 @@ src/research_team/
   schema.sql        Defines the tables and lists the five companies
 skills/             The two written guides that agents can load
 sources/            The list of reports, and the key figures with their pages
+questions/          The test questions with their agreed answers
 recordings/         The sample responses
 tests/              Examples of how each part should behave
 ```
@@ -264,6 +281,7 @@ GitHub runs the same checks on every pull request, and scans the full history fo
 
 - The text of Rockwell's 2025 report comes from a scan-like layer in the PDF, so some words are split and a dollar sign can appear as "S". Its key figures were checked against the page.
 - Injection screening catches common phrases only. As a second safeguard, no agent has a tool that can change or send anything.
+- The marks come from numbers, pages and words. Code cannot tell whether a sentence makes sense, so a person should still read the answers.
 - Search still misses some passages. In 72 trial searches for five known sentences, it found the sentence 49 times, against 42 times by word only. The tuning questions will measure the effect on answers.
 - Page numbers count from the first page of the PDF, so they can differ from the number printed on the page.
 - Answers are for research and are not investment advice.

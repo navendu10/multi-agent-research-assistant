@@ -1,5 +1,7 @@
 """Shows everything that happened in one run, in order."""
 
+from dataclasses import dataclass
+
 from research_team.config import Settings
 from research_team.run_log import RunLog
 
@@ -36,17 +38,38 @@ def describe_run(settings: Settings, run_id: str) -> str | None:
         steps = [step for step in run["run_steps"] if step["agent"] == agent]
         lines.append(describe_usage(agent, steps, settings))
     lines.append(describe_usage("Total", run["run_steps"], settings))
+    lines += ["", "Answer", run["answer"] or "No answer yet."]
     return "\n".join(lines)
 
 
-def describe_usage(name: str, steps: list[dict], settings: Settings) -> str:
+@dataclass
+class Usage:
+    tokens_in: int
+    tokens_out: int
+    seconds: float
+    cost: float | None  # In US dollars. None if the prices are not in the settings.
+
+
+def add_up_usage(steps: list[dict], settings: Settings) -> Usage:
     tokens_in = sum(step["input_tokens"] for step in steps)
     tokens_out = sum(step["output_tokens"] for step in steps)
     seconds = sum(step["seconds"] for step in steps)
 
     if settings.input_token_price is None or settings.output_token_price is None:
-        cost = "unknown"
+        cost = None
     else:
         dollars = tokens_in * settings.input_token_price + tokens_out * settings.output_token_price
-        cost = f"${dollars / 1_000_000:.4f}"
-    return f"{name:<20} {tokens_in:>10,} {tokens_out:>10,} {seconds:>8.1f} {cost:>10}"
+        cost = dollars / 1_000_000
+    return Usage(tokens_in, tokens_out, seconds, cost)
+
+
+def format_cost(cost: float | None) -> str:
+    return "unknown" if cost is None else f"${cost:.4f}"
+
+
+def describe_usage(name: str, steps: list[dict], settings: Settings) -> str:
+    usage = add_up_usage(steps, settings)
+    return (
+        f"{name:<20} {usage.tokens_in:>10,} {usage.tokens_out:>10,} {usage.seconds:>8.1f}"
+        f" {format_cost(usage.cost):>10}"
+    )
