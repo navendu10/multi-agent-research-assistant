@@ -76,7 +76,7 @@ The main design choices:
 - **Tools for data run as separate MCP servers.** One searches the reports and one looks up figures. They never receive the model key, and other agents could use them unchanged. The calculator needs no data, so it stays an ordinary function.
 - **Search combines words and meaning.** Word search is good at exact names. Search by meaning finds the same idea in other words. Setting `SEARCH_MODE=keyword` switches the second one off, to measure the difference.
 - **Code writes the citations.** The answer cannot cite a page that no agent found.
-- **Every answer can be explained later.** The database keeps who approved the plan, and the versions of the model, instructions and skills.
+- **Every answer can be explained later.** The database keeps who approved the plan, and the versions of the model, instructions and skills. Each version includes a short code worked out from the text, so even an edit that nobody recorded is noticed.
 
 The team will be measured against this single agent:
 
@@ -242,6 +242,7 @@ src/research_team/
   embeddings.py     Turns text into numbers that stand for its meaning
   tools.py          What the tools do: search, figures and calculator
   skills.py         Loads the skills
+  fingerprint.py    Gives a text a short code, to notice any change
   screening.py      Looks for prompt injection
   run_log.py        Records steps, tokens, time and approvals
   trace.py          Shows the record of a run

@@ -10,6 +10,7 @@ import yaml
 from langchain_core.tools import BaseTool, tool
 
 from research_team.config import PROJECT_FOLDER
+from research_team.fingerprint import make_fingerprint
 
 SKILLS_FOLDER = PROJECT_FOLDER / "skills"
 
@@ -25,6 +26,11 @@ class Skill:
     description: str
     version: str
     guide: str
+
+    def describe_version(self) -> str:
+        """Return the name, version and fingerprint, such as "verify-claims 1.1 (3f9a2c7b)"."""
+        fingerprint = make_fingerprint(self.description, self.guide)
+        return f"{self.name} {self.version} ({fingerprint})"
 
 
 def get_skill(agent_name: str) -> Skill | None:

@@ -1,6 +1,5 @@
 """The five agents: what each one is told, and which tools it may use."""
 
-import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -12,8 +11,10 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel
 
 from research_team.config import Settings
+from research_team.fingerprint import make_fingerprint
 from research_team.run_log import AgentRecorder, RunLog
 from research_team.skills import get_skill, make_skill_tool
+from research_team.team.formats import Draft, Findings, Plan, Review
 from research_team.tools import describe_reports
 
 SHARED_RULES = """\
@@ -139,7 +140,13 @@ class AgentRunner:
         return [tool for tool in self.tools if tool.name in TOOLS_FOR_AGENT[agent_name]]
 
 
-def get_instructions_version() -> str:
-    """A short code that changes whenever any agent's instructions change."""
-    text = json.dumps([SHARED_RULES, INSTRUCTIONS])
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
+def get_instructions_version(database_url: str) -> str:
+    """A short code that changes whenever something that the agents are told changes.
+
+    That includes the formats they fill in, because the model sees their descriptions. Skills have
+    a code of their own.
+    """
+    formats = [output.model_json_schema() for output in (Plan, Findings, Draft, Review)]
+    return make_fingerprint(
+        SHARED_RULES, json.dumps([INSTRUCTIONS, formats]), describe_reports(database_url)
+    )

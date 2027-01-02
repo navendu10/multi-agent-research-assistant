@@ -1,7 +1,6 @@
 """Starts, continues and resumes runs. The command line uses this file, and so will the web page."""
 
 import getpass
-import hashlib
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from langgraph.types import Command
 
 from research_team import single_agent
 from research_team.config import Settings
+from research_team.fingerprint import make_fingerprint
 from research_team.models import get_chat_model
 from research_team.run_log import AgentRecorder, RunLog, TokenLimitReached
 from research_team.screening import looks_like_injection
@@ -24,7 +24,7 @@ from research_team.skills import SKILL_FOR_AGENT, get_skill
 from research_team.team import formats
 from research_team.team.agents import AgentRunner, get_instructions_version
 from research_team.team.graph import ResearchTeam
-from research_team.tools import calculate
+from research_team.tools import calculate, describe_reports
 
 REFUSED_QUESTION = "Refused: the question looks like an attempt to change the agents' instructions."
 
@@ -180,7 +180,9 @@ def describe_single_agent_versions(settings: Settings) -> dict[str, str]:
     return {
         "model": settings.model_name,
         "search": settings.search_mode,
-        "instructions_version": hashlib.sha256(single_agent.INSTRUCTIONS.encode()).hexdigest()[:8],
+        "instructions_version": make_fingerprint(
+            single_agent.INSTRUCTIONS, describe_reports(settings.database_url)
+        ),
         "skills": "off",
     }
 
@@ -190,6 +192,6 @@ def describe_team_versions(settings: Settings, use_skills: bool) -> dict[str, st
     return {
         "model": settings.model_name,
         "search": settings.search_mode,
-        "instructions_version": get_instructions_version(),
-        "skills": ", ".join(f"{skill.name} {skill.version}" for skill in skills) or "off",
+        "instructions_version": get_instructions_version(settings.database_url),
+        "skills": ", ".join(skill.describe_version() for skill in skills) or "off",
     }
