@@ -6,6 +6,7 @@ be marked again without asking a model.
 """
 
 from dataclasses import dataclass
+from functools import partial
 
 import psycopg
 from langgraph.errors import GraphRecursionError
@@ -22,6 +23,7 @@ from research_team.runs import (
     start_team_run,
 )
 from research_team.scoring import Question, find_mistakes
+from research_team.team.checks import read_page, read_report
 from research_team.trace import add_up_usage, format_cost
 
 VERSIONS = {
@@ -92,7 +94,22 @@ def find_run(question: Question, version: str, settings: Settings) -> str | None
 
 def read_result(question: Question, run_id: str, settings: Settings) -> Result:
     run = RunLog(settings.database_url, run_id).read()
-    return Result(question, run, find_mistakes(question, run["answer"] or ""))
+    read = partial(read_page, settings.database_url)
+    return Result(question, run, find_mistakes(question, run["answer"] or "", read))
+
+
+def find_outdated_evidence(questions: list[Question], settings: Settings) -> list[str]:
+    """Check that the reports still show the agreed evidence, before the test costs anything."""
+    problems = []
+    for question in questions:
+        for item in question.evidence:
+            pages = read_report(settings.database_url, item.company, item.report)
+            if not any(item.is_shown_in(page) for page in pages):
+                problems.append(
+                    f"question {question.id}: no page of the {item.report} report of "
+                    f"{item.company} shows {' and '.join(item.text)}"
+                )
+    return problems
 
 
 def find_saved_results(questions: list[Question], version: str, settings: Settings) -> list[Result]:

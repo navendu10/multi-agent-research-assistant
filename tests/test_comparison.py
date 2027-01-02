@@ -6,15 +6,13 @@ from test_team import QUESTION as QUESTION_TEXT
 from test_team import ScriptedTeam
 
 from research_team import cli, runs
-from research_team.comparison import describe_comparison, get_result
+from research_team.comparison import describe_comparison, find_outdated_evidence, get_result
 from research_team.models import RecordedChatModel
 from research_team.run_log import RunLog
 from research_team.runs import RateLimitReached, start_team_run
-from research_team.scoring import Question, load_questions
+from research_team.scoring import PageEvidence, Question, load_questions
 
-QUESTION = Question(
-    id=1, question=QUESTION_TEXT, answer="USD 8,084 million", numbers=[8084], pages=[40]
-)
+QUESTION = Question(id=1, question=QUESTION_TEXT, answer="USD 8,084 million", numbers=[8084])
 
 
 @pytest.fixture
@@ -101,6 +99,7 @@ def test_the_command_says_how_to_continue(settings, monkeypatch, capsys):
     settings = settings.model_copy(update={"model_mode": "gemini"})
     monkeypatch.setattr(cli, "Settings", lambda: settings)
     monkeypatch.setattr(cli, "check_reports", lambda settings: True)
+    monkeypatch.setattr(cli, "find_outdated_evidence", lambda questions, settings: [])
     monkeypatch.setattr(cli, "get_result", stop_at_question_3)
 
     assert cli.run_score("single", again=[2, 3, 4]) is False
@@ -112,3 +111,16 @@ def test_an_unfinished_team_run_is_continued(settings, real_figures, use_model):
     use_model(ScriptedTeam().get_model)
     assert get_result(QUESTION, "team", settings).run["id"] == run_id
     assert RunLog(settings.database_url, run_id).read()["status"] == "verified"
+
+
+def test_evidence_that_the_reports_do_not_show_is_named(settings, real_figures):
+    """The test database has only a few pages. Page 41 of ABB's report is one of them."""
+    shown = {"company": "abb", "report": 2025, "text": ["Revenues increased in all divisions"]}
+    question = QUESTION.model_copy(update={"evidence": [PageEvidence(**shown)]})
+    assert find_outdated_evidence([question], settings) == []
+
+    not_shown = PageEvidence(**shown | {"text": ["A sentence nobody wrote"]})
+    question = QUESTION.model_copy(update={"evidence": [not_shown]})
+    assert find_outdated_evidence([question], settings) == [
+        "question 1: no page of the 2025 report of abb shows A sentence nobody wrote"
+    ]

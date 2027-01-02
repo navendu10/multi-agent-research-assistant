@@ -3,7 +3,8 @@
 # answer    The agreed answer, for a person to read.
 # numbers   Numbers the answer must give. Amounts are in millions. Percentages are exact, so
 #           an answer may round them.
-# pages     Pages the answer must cite. [20, 554] means that either page is enough.
+# evidence  What the cited page must show: all the words under "text", on one page of that
+#           report. No page numbers, because a report can print the same thing on several pages.
 # mentions  Words the answer must contain. [price, pricing] means that either word is enough.
 # wrong     Numbers that make the answer wrong.
 
@@ -11,25 +12,30 @@
   question: What were Emerson's net sales in fiscal 2026?
   answer: $18,982 million
   numbers: [18982]
-  pages: [39]
+  evidence:
+    - {company: emerson, report: 2026, text: [Net sales, "18,982"]}
 
 - id: 2
   question: What was Schneider Electric's Industrial Automation revenue in 2025?
   answer: €7,022 million
   numbers: [7022]
-  pages: [[20, 554]]
+  evidence:
+    - {company: schneider, report: 2025, text: [Industrial Automation, "7,022"]}
 
 - id: 3
   question: How fast did Rockwell Automation's sales grow in fiscal 2026?
   answer: 7.8%, from $8,342 million to $8,989 million
   numbers: [7.756]
-  pages: [24]
+  evidence:
+    - {company: rockwell, report: 2026, text: [sales, "8,989", "8,342"]}
 
 - id: 4
   question: Which grew faster in fiscal 2026, Rockwell Automation or Emerson?
   answer: "Rockwell: 7.8%, against 5.4% at Emerson"
   numbers: [7.756, 5.362]
-  pages: [24, 39]
+  evidence:
+    - {company: rockwell, report: 2026, text: [sales, "8,989", "8,342"]}
+    - {company: emerson, report: 2026, text: [Net sales, "18,982", "18,016"]}
 
 - id: 5
   question: Which had the higher automation profit margin in its latest fiscal year, Siemens or ABB?
@@ -37,7 +43,9 @@
     Siemens: 19.1%, against 14.0% at ABB. The answer must say that the two profit measures differ,
     because ABB reports Operational EBITA.
   numbers: [19.073, 14.003]
-  pages: [9, 40]
+  evidence:
+    - {company: siemens, report: 2026, text: [Digital Industries, "3,753", "19,677"]}
+    - {company: abb, report: 2025, text: [Operational EBITA, "1,132", "8,084"]}
   mentions: [Operational EBITA, [differ, not the same, comparable]]
 
 - id: 6
@@ -47,7 +55,9 @@
     $936 million: $6,756 million became $7,692 million, because the Machine Automation division
     moved into the segment.
   numbers: [936]
-  pages: [41, 40]
+  evidence:
+    - {company: abb, report: 2024, text: [Process Automation, "6,756"]}
+    - {company: abb, report: 2025, text: [Automation, "7,692"]}
   mentions: [Machine Automation]
 
 - id: 7
@@ -56,7 +66,10 @@
     Mostly higher volume, about 6 percentage points, led by Software & Control and Intelligent
     Devices. Higher prices added about 3 points.
   numbers: [6, 3]
-  pages: [25]
+  evidence:
+    - company: rockwell
+      report: 2026
+      text: [Volume increased total company sales, Pricing increased total company sales]
   mentions: [volume, [price, pricing]]
 
 - id: 8
@@ -65,7 +78,8 @@
   answer: >-
     Helped: AVEVA software and a recovery in discrete automation. Held back: process and hybrid
     markets, where customers delayed investments.
-  pages: [20]
+  evidence:
+    - {company: schneider, report: 2025, text: [delayed investment decisions at customers]}
   mentions: [AVEVA, discrete, process, [delay, postpone]]
 
 - id: 9

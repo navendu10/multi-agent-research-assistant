@@ -180,6 +180,57 @@ def test_an_agent_can_correct_findings_with_a_missing_field(settings, real_figur
     team = ScriptedTeam(data_analyst=[[call("Findings", findings=[no_year]), FINDINGS]])
     _, run = run_to_the_end(settings, team)
     assert run["status"] == "verified"
+    sent_back = [step["detail"] for step in run["run_steps"] if step["kind"] == "sent back"]
+    assert sent_back == ["findings.0: Value error, A figure also needs: report_year"]
+
+
+def test_an_agent_cannot_search_forever(settings, real_figures):
+    settings = settings.model_copy(update={"max_searches_per_task": 2})
+    plan = call(
+        "Plan",
+        tasks=[{"agent": "document_researcher", "instruction": TASK, "expected_output": "Quotes"}],
+    )
+    search = call("search_reports", question="revenue", company="abb", report_year=2025)
+    nothing = call("Findings", findings=[])
+    draft = call("Draft", statements=[])
+    team = ScriptedTeam(
+        supervisor=[[plan]],
+        document_researcher=[[search, search, search, search, nothing]],
+        writer=[[draft]],
+    )
+    _, run = run_to_the_end(settings, team)
+
+    kinds = [step["kind"] for step in run["run_steps"] if step["agent"] == "document_researcher"]
+    assert kinds.count("tool call") == 2
+    assert kinds.count("search limit") == 2
+
+
+def test_an_unfinished_task_still_gives_a_partial_answer(settings, real_figures):
+    """The second task uses up the tokens for research. The first one is still answered."""
+    endless = {"agent": "data_analyst", "instruction": "Work forever.", "expected_output": "?"}
+    tasks = [*PLAN["tool_calls"][0]["args"]["tasks"], endless]
+    look_up = call("get_figures", company="abb", metric="automation_revenue")
+    analyst = RecordedChatModel(replies={TASK: [FINDINGS], "Work forever.": [look_up] * 30})
+    team = ScriptedTeam(supervisor=[[call("Plan", tasks=tasks)]])
+    script = team.get_model
+    team.get_model = lambda name: analyst if name == "data_analyst" else script(name)
+    answer, run = run_to_the_end(settings, team)
+
+    assert "It was USD 8,084 million. [1]" in answer
+    assert "Not finished, because the run reached a limit:\n- Work forever." in answer
+    assert "Not found" not in answer
+    assert run["status"] == "partly finished"
+
+
+def test_research_leaves_tokens_for_the_writer(settings, real_figures):
+    team = ScriptedTeam(writer=[[call("Draft", statements=[])]])
+    run_id = start_team_run(QUESTION, settings)
+    continue_team_run(run_id, settings, get_model=team.get_model)
+    log = RunLog(settings.database_url, run_id)
+    log.add_step("supervisor", "model call", "a long one", input_tokens=160_000)
+
+    answer = continue_team_run(run_id, settings, "approve", get_model=team.get_model).answer
+    assert answer == f"Not finished, because the run reached a limit:\n- {TASK}"
 
 
 def test_rejected_evidence_is_corrected_and_never_reaches_the_writer(settings, real_figures):
