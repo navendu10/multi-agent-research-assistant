@@ -10,6 +10,9 @@ from pydantic import BaseModel, Field, model_validator
 
 from research_team.tools import Calculation, Company
 
+# The results that reports explain. "market" is how the whole industry did, not the company.
+Result = Literal["revenue", "profit", "orders", "market", "other"]
+
 
 class Task(BaseModel):
     agent: Literal["document_researcher", "data_analyst"] = Field(
@@ -47,13 +50,18 @@ class Finding(BaseModel):
     value: float | None = Field(None, description="Required for figures and calculations")
     unit: str | None = Field(None, description="Such as 'EUR million' or 'percent'")
     quote: str | None = Field(None, description="Required for quotes: the exact words")
+    about: Result | None = Field(
+        None,
+        description="Required for quotes: the result that the quoted words describe or explain. "
+        "Read the whole paragraph to decide. Demand or orders are not revenue",
+    )
     calculation: CalculationStep | None = Field(None, description="Required for calculations")
 
     @model_validator(mode="after")
     def check_required_fields(self) -> "Finding":
         """If a field is missing, the agent sees this error and can correct its findings."""
         required_fields = {
-            "quote": ["report_year", "page", "quote"],
+            "quote": ["report_year", "page", "quote", "about"],
             "figure": ["report_year", "value"],
             "calculation": ["value", "calculation"],
         }
@@ -78,6 +86,9 @@ class Evidence(Finding):
 class Statement(BaseModel):
     text: str = Field(description="One or two sentences, without ids or page numbers")
     evidence_ids: list[str] = Field(description="The evidence that supports this statement")
+    explains: Result | None = Field(
+        description="If the statement says why a result changed, which result. Otherwise null"
+    )
 
 
 class Draft(BaseModel):
@@ -87,7 +98,7 @@ class Draft(BaseModel):
     missing: list[str] = Field(
         default=[],
         description="Parts of the question the evidence does not answer, such as "
-        "'What drove growth at ABB'. Do not add facts here",
+        "'What drove growth at ABB'. Leave out every part that a statement answers, even briefly",
     )
 
 
@@ -102,6 +113,11 @@ class Problem(BaseModel):
 
 
 class Review(BaseModel):
-    """The verifier's decision. An empty list means that the draft can go out."""
+    """The verifier's decision. No problems means that the draft can go out."""
 
     problems: list[Problem]
+    wrongly_missing: list[int] = Field(
+        default=[],
+        description="Numbers of the parts listed as missing that a statement does answer. "
+        "The first part is 1",
+    )

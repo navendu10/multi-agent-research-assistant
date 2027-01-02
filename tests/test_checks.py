@@ -33,9 +33,9 @@ def growth(old, new, result):
     )
 
 
-def quote(text, page=41):
+def quote(text, page=41, id="quote", about="revenue"):
     return Evidence(
-        id="quote",
+        id=id,
         kind="quote",
         claim="Service grew",
         company="abb",
@@ -43,6 +43,7 @@ def quote(text, page=41):
         report_year=2025,
         page=page,
         quote=text,
+        about=about,
     )
 
 
@@ -76,7 +77,7 @@ REAL_QUOTE = "positive developments in the service business"
     ],
 )
 def test_check_statement(settings, real_figures, text, cited_id, evidence, expected_reason):
-    statement = Statement(text=text, evidence_ids=[cited_id])
+    statement = Statement(text=text, evidence_ids=[cited_id], explains=None)
     evidence_by_id = {item.id: item for item in evidence}
 
     problem = check_statement(statement, evidence_by_id, settings.database_url)
@@ -88,8 +89,25 @@ def test_check_statement(settings, real_figures, text, cited_id, evidence, expec
 
 
 def test_a_statement_without_evidence_is_rejected(settings):
-    statement = Statement(text="ABB is the best.", evidence_ids=[])
+    statement = Statement(text="ABB is the best.", evidence_ids=[], explains=None)
     assert check_statement(statement, {}, settings.database_url) is not None
+
+
+def test_a_reason_for_orders_does_not_explain_revenue(settings, real_figures):
+    orders = quote(REAL_QUOTE, id="orders", about="orders")
+    revenue = quote(REAL_QUOTE, id="revenue", about="revenue")
+    evidence = {"orders": orders}
+    statement = Statement(text="Service helped.", evidence_ids=["orders"], explains="revenue")
+
+    kind, reason = check_statement(statement, evidence, settings.database_url)
+    assert kind == "evidence"  # Nothing explains revenue yet, so more research is needed.
+    assert reason == "The statement explains revenue, but orders is about orders."
+
+    evidence["revenue"] = revenue
+    assert check_statement(statement, evidence, settings.database_url)[0] == "wording"
+
+    statement.evidence_ids = ["revenue"]
+    assert check_statement(statement, evidence, settings.database_url) is None
 
 
 def test_the_verifier_sees_the_text_around_a_quote(settings, real_figures):
