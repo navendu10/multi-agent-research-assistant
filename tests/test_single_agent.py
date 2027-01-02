@@ -16,6 +16,7 @@ SAMPLE_QUESTION = (
         ("subtract", 2, 3, -1),
         ("multiply", 2, 3, 6),
         ("divide", 3, 2, 1.5),
+        ("percent_of", 3753, 19677, 19.1),
         ("percent_change", 17788, 19677, 10.6),
         ("percent_change", -100, -50, 50.0),  # A smaller loss is an improvement.
     ],

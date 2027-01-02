@@ -23,6 +23,7 @@ from research_team.team.checks import (
     check_draft,
     find_figure_page,
     find_left_out_tasks,
+    find_rejected_evidence,
     is_task_answered,
     read_surrounding_text,
 )
@@ -128,21 +129,52 @@ class ResearchTeam:
     def research(self, request: ResearchRequest) -> TeamState:
         task = request["task"]
         text = f"{task.instruction}\n\nExpected output: {task.expected_output}"
-        findings = self.runner.run(task.agent, text, Findings).findings
-        database_url = self.runner.settings.database_url
+        evidence = self.collect_evidence(request, text, first_number=1)
+        count = len(evidence)
 
-        evidence = [
-            Evidence(id=f"T{request['task_number']}-{number}", **finding.model_dump())
-            for number, finding in enumerate(findings, start=1)
-        ]
-        for item in evidence:
-            if item.kind == "figure":
-                # The table knows the page, so there is no need to trust the model with it.
-                item.page = find_figure_page(item, database_url)
+        # Check the findings now, while the agent that found them can still correct them.
+        rejected = self.reject_evidence(task.agent, evidence)
+        if rejected:
+            errors = "\n".join(f"{error}\n{to_json([item])}" for item, error in rejected)
+            text += (
+                f"\n\nFindings that are already accepted:\n{to_json(evidence)}"
+                f"\n\nFindings that failed their check:\n{errors}"
+                "\n\nReturn only corrections for the findings that failed, with any figures they "
+                "need. If you cannot correct one, leave it out."
+            )
+            evidence += self.collect_evidence(request, text, first_number=count + 1)
+            self.reject_evidence(task.agent, evidence)
         self.log.add_step(
             task.agent, "hand-off", f"task {request['task_number']}: {len(evidence)} findings"
         )
         return {"evidence": evidence}
+
+    def collect_evidence(
+        self, request: ResearchRequest, text: str, first_number: int
+    ) -> list[Evidence]:
+        """Ask the agent for findings, and give each one an id."""
+        findings = self.runner.run(request["task"].agent, text, Findings).findings
+        evidence = [
+            Evidence(id=f"T{request['task_number']}-{number}", **finding.model_dump())
+            for number, finding in enumerate(findings, start=first_number)
+        ]
+        for item in evidence:
+            if item.kind == "figure":
+                # The table knows the page, so there is no need to trust the model with it.
+                item.page = find_figure_page(item, self.runner.settings.database_url)
+        return evidence
+
+    def reject_evidence(self, agent: str, evidence: list[Evidence]) -> list[tuple[Evidence, str]]:
+        """Take the evidence that fails its check out of the list, and return it with the reason.
+
+        The writer never sees rejected evidence, so it cannot use it.
+        """
+        errors = find_rejected_evidence(evidence, self.runner.settings.database_url)
+        rejected = [(item, errors[item.id]) for item in evidence if item.id in errors]
+        for item, error in rejected:
+            evidence.remove(item)
+            self.log.add_step(agent, "rejected", f"{item.id}: {error}")
+        return rejected
 
     def write(self, state: TeamState) -> TeamState:
         tasks = "\n".join(

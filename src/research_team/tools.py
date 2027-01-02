@@ -10,12 +10,12 @@ import psycopg
 from langchain_core.tools import ToolException, tool
 from psycopg.rows import dict_row
 
-from research_team.db import get_automation_labels, get_report_years
+from research_team.db import get_figure_labels, get_report_years
 from research_team.embeddings import create_embeddings
 
 Company = Literal["siemens", "rockwell", "abb", "schneider", "emerson"]
 Metric = Literal["group_revenue", "automation_revenue", "automation_profit"]
-Calculation = Literal["add", "subtract", "multiply", "divide", "percent_change"]
+Calculation = Literal["add", "subtract", "multiply", "divide", "percent_of", "percent_change"]
 
 PASSAGES_PER_SEARCH = 8
 RESULTS_TO_COMBINE = 30  # How many results of each kind of search to merge.
@@ -24,12 +24,15 @@ REMOVED_PASSAGE = "[Removed: this passage looked like an instruction to an AI ag
 
 def describe_reports(database_url: str) -> str:
     """Tell an agent which reports exist. Without this, a model guesses the years."""
-    labels = get_automation_labels(database_url)
+    revenue_labels = get_figure_labels(database_url, "automation_revenue")
+    profit_labels = get_figure_labels(database_url, "automation_profit")
     lines = []
     for company, years in get_report_years(database_url).items():
         line = f"- {company}: {', '.join(str(year) for year in years)}"
-        if company in labels:
-            line += f". Automation revenue here means: {labels[company]}"
+        if company in revenue_labels:
+            line += f". Automation revenue here means: {revenue_labels[company]}"
+        if company in profit_labels:
+            line += f". Automation profit here means: {profit_labels[company]}"
         lines.append(line)
     return (
         "These are the only reports, by the fiscal year they cover. A company's latest fiscal"
@@ -40,17 +43,18 @@ def describe_reports(database_url: str) -> str:
 @tool
 def calculate(calculation: Calculation, first: float, second: float) -> float:
     """Do one calculation. Use it for all arithmetic. subtract is first - second, divide is
-    first / second, and percent_change is the change from first (old) to second (new)."""
+    first / second, percent_of is first as a percentage of second (such as profit and revenue, for
+    a margin), and percent_change is the change from first (old) to second (new)."""
     if calculation == "add":
         return first + second
     if calculation == "subtract":
         return first - second
     if calculation == "multiply":
         return first * second
-    if calculation == "divide":
+    if calculation in ("divide", "percent_of"):
         if second == 0:
             raise ToolException("Cannot divide by zero.")
-        return first / second
+        return first / second if calculation == "divide" else round(first / second * 100, 1)
 
     # Only percent_change is left.
     if first == 0:
